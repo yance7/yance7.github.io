@@ -27,33 +27,33 @@ import { concertsCopy as zhCNConcertCopy } from '../src/data/locales/zh-CN/conce
 const englishHeroContracts = [
   {
     key: 'academics' as const,
-    heading: 'Academics',
+    kicker: 'Academics',
     title: 'From here, tomorrow finds its course',
-    credit: { artist: 'JJ Lin', song: '明日坐标', album: '明日坐标' }
+    credit: { artist: 'JJ Lin', song: 'Atlas of Tomorrow', release: 'Atlas of Tomorrow (Honor of Kings 10th Anniversary Theme Song) – Single' }
   },
   {
     key: 'honors' as const,
-    heading: 'Honors',
+    kicker: 'Honors',
     title: 'Step by step, I keep climbing',
-    credit: { artist: 'Jay Chou', song: '蜗牛', album: 'Fantasy Plus' }
+    credit: { artist: 'Jay Chou', song: 'Snail', release: 'Fantasy Plus EP' }
   },
   {
     key: 'research' as const,
-    heading: 'Research',
+    kicker: 'Research',
     title: 'You share this imperfect dream with me',
-    credit: { artist: 'TFBOYS', song: '不完美小孩', album: '我们的时光' }
+    credit: { artist: 'TFBOYS', song: 'unperfect me', release: 'Our Time' }
   },
   {
     key: 'works' as const,
-    heading: 'Works',
+    kicker: 'Works',
     title: 'Little by little, I learned that effort can lead to success',
-    credit: { artist: 'Silence Wang', song: '慢慢懂', album: '慢慢懂' }
+    credit: { artist: 'Silence Wang', song: 'Little by Little, I Understand', release: 'Little by Little, I Understand' }
   },
   {
     key: 'concerts' as const,
-    heading: 'Concerts',
+    kicker: 'Concerts',
     title: 'Fate brought us together beyond this restless world',
-    credit: { artist: 'G.E.M.', song: '光年之外', album: '' }
+    credit: { artist: 'G.E.M.', song: 'Light Years Away', release: 'Light Years Away ("Passengers" Movie Theme Song) – Single (2016)' }
   }
 ] as const
 
@@ -114,31 +114,15 @@ describe('English content hygiene', () => {
     expect(strings.filter((value) => / {2,}/.test(value))).toEqual([])
   })
 
-  it('uses the approved English lyric titles and source-transparent credits', () => {
+  it('uses the approved English archive labels, lyric titles, and localized credits', () => {
     for (const contract of englishHeroContracts) {
       expect(getLocalizedPageMeta('en', contract.key)).toMatchObject({
-        heading: contract.heading,
+        kicker: contract.kicker,
         title: contract.title,
-        epigraph: contract.title,
+        documentTitle: `${contract.kicker} · Yance`,
         credit: contract.credit
       })
       expect(uiMessages.en.page[contract.key].title).toBe(contract.title)
-    }
-  })
-
-  it('promotes the section name to the English H1 and demotes the lyric to an epigraph', () => {
-    for (const contract of englishHeroContracts) {
-      const meta = getLocalizedPageMeta('en', contract.key)
-      expect(meta.heading).toBe(contract.heading)
-      expect(meta.heading).not.toBe(meta.title)
-      expect(meta.epigraph).toBe(contract.title)
-    }
-    for (const locale of ['zh-CN', 'zh-HK'] as const) {
-      for (const contract of englishHeroContracts) {
-        const meta = getLocalizedPageMeta(locale, contract.key)
-        expect(meta.heading).toBeUndefined()
-        expect(meta.epigraph).toBeUndefined()
-      }
     }
   })
 

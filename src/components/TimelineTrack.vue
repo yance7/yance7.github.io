@@ -154,15 +154,8 @@ onUnmounted(() => {
             <span class="tl-org">{{ item.org }}</span>
             <span v-if="item.paper" class="tl-doi">DOI · {{ item.paper.doi }}</span>
           </div>
-          <div class="tl-actions">
+          <div v-if="item.citation || item.paper || item.link" class="tl-actions">
             <CopyCitation v-if="item.citation" :citation="item.citation" />
-            <a
-              v-if="item.materialRequest"
-              :href="item.materialRequest.href"
-              class="tl-link"
-            >
-              {{ item.materialRequest.label }} <span aria-hidden="true">↗</span>
-            </a>
             <a
               v-if="item.paper"
               :href="item.paper.href"

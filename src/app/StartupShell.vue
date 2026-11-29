@@ -4,6 +4,7 @@ import SiteHeader from '../components/SiteHeader.vue'
 import { buildLocalizedPageHref, useLocale } from '../i18n'
 import { getLocalizedConcerts, getLocalizedPageMeta } from '../data/locales'
 import type { PageKey } from '../data/pageRegistry'
+import { quoteSongTitle } from '../utils/typography'
 
 const props = defineProps<{ page?: PageKey }>()
 const { locale, messages } = useLocale()
@@ -28,15 +29,11 @@ const researchHref = computed(() => buildLocalizedPageHref('research', locale.va
     <main id="main" tabindex="-1" class="shell-fallback">
       <template v-if="isConcerts">
         <p class="shell-fallback-kicker">{{ concertsMeta.kicker }}</p>
-        <h1>{{ concertsMeta.heading ?? concertsMeta.title }}</h1>
-        <p v-if="concertsMeta.epigraph" class="shell-fallback-epigraph">{{ concertsMeta.epigraph }}</p>
+        <h1 :aria-label="`${concertsMeta.kicker} · ${concertsMeta.title}`">{{ concertsMeta.title }}</h1>
         <p v-if="concertsMeta.credit" class="shell-fallback-credit">
           <b>{{ concertsMeta.credit.artist }}</b>
-          <i aria-hidden="true">/</i>
-          <span>「{{ concertsMeta.credit.song }}」</span>
-          <i aria-hidden="true">/</i>
-          <span v-if="concertsMeta.credit.album">《{{ concertsMeta.credit.album }}》</span>
-          <span v-else>{{ messages.common.single }}</span>
+          <span><i aria-hidden="true">/</i> {{ quoteSongTitle(concertsMeta.credit.song, locale) }}</span>
+          <cite><i aria-hidden="true">/</i> {{ concertsMeta.credit.release }}</cite>
         </p>
         <p>{{ concertsMeta.copy }}</p>
         <ul class="shell-fallback-list">

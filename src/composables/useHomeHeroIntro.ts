@@ -1,5 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComputedRef } from 'vue'
-import { buildHomeHeroIntroTimeline, shouldAnimateHomeHeroIntro } from '../utils/homeHeroIntro'
+import { shouldAnimateHomeHeroIntro } from '../utils/homeHeroIntro'
 import { loadHomeGreetingFont } from '../utils/homeGreetingFont'
 
 type IntroState = 'static' | 'typing' | 'complete'
@@ -14,7 +14,6 @@ export function useHomeHeroIntro(greeting: ComputedRef<string>, statement: Compu
   const animateParticles = ref(false)
   const isIntroActive = computed(() => state.value === 'typing')
   const introStartedAt = ref<number | null>(null)
-  let finishTimer: number | undefined
   let motionPreference: MediaQueryList | undefined
   let connection: NetworkInformation | undefined
   let disposed = false
@@ -24,11 +23,14 @@ export function useHomeHeroIntro(greeting: ComputedRef<string>, statement: Compu
   }
 
   function showFinalState() {
-    window.clearTimeout(finishTimer)
     introStartedAt.value = null
     animateParticles.value = false
     state.value = 'static'
     revealText()
+  }
+
+  function completeIntro() {
+    if (state.value === 'typing') state.value = 'complete'
   }
 
   function permitsMotion() {
@@ -70,19 +72,16 @@ export function useHomeHeroIntro(greeting: ComputedRef<string>, statement: Compu
 
       introStartedAt.value = window.performance.now()
       animateParticles.value = true
-      const { typingMs } = buildHomeHeroIntroTimeline(greeting.value, statement.value)
-      finishTimer = window.setTimeout(() => { state.value = 'complete' }, typingMs)
       void nextTick(revealText)
     })
   })
 
   onBeforeUnmount(() => {
     disposed = true
-    window.clearTimeout(finishTimer)
     motionPreference?.removeEventListener('change', stopForPreference)
     connection?.removeEventListener('change', stopForPreference)
     window.removeEventListener('pagehide', showFinalState)
   })
 
-  return { state, fontState, animateParticles, isIntroActive, introStartedAt }
+  return { state, fontState, animateParticles, isIntroActive, introStartedAt, completeIntro }
 }
