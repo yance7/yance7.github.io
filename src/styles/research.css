@@ -406,7 +406,7 @@
 .copy-citation:hover,
 .copy-citation[aria-expanded='true'] { border-color: var(--aqua); color: var(--aqua); }
 .tl-link.copy-citation:is(:hover, :active) { transform: none; }
-.copy-citation:disabled { background: var(--control-bg); color: var(--dim); border-color: var(--control-border); }
+.copy-citation:is(:disabled, [aria-disabled='true']) { background: var(--control-bg); color: var(--dim); border-color: var(--control-border); }
 .copy-icon,
 .citation-chevron {
   display: block; width: 16px; height: 16px; flex: 0 0 auto;

@@ -2,9 +2,13 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { citationFormats, type CitationFormat, type CitationSet } from '../data/research-citations'
 import { useLocale } from '../i18n'
-import { writeClipboardText } from '../utils/clipboard'
 
-const props = defineProps<{ paperId: string; citations: CitationSet }>()
+const props = defineProps<{
+  paperId: string
+  citations: CitationSet
+  busy: boolean
+  writeCitation: (text: string, html?: string) => Promise<void> | undefined
+}>()
 const { messages } = useLocale()
 const controls = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
@@ -45,12 +49,15 @@ function placeFormats() {
   panel.style.maxWidth = Math.max(0, width - 2 * edge) + 'px'
   const panelWidth = panel.offsetWidth
   const naturalHeight = panel.scrollHeight + panel.offsetHeight - panel.clientHeight
-  const roomBelow = Math.max(0, bottomEdge - anchor.bottom - gap)
-  const roomAbove = Math.max(0, anchor.top - topEdge - gap)
+  // Keep the open group within reach if scrolling takes its trigger out of view.
+  const belowTop = Math.max(topEdge, anchor.bottom + gap)
+  const aboveBottom = Math.min(bottomEdge, anchor.top - gap)
+  const roomBelow = Math.max(0, bottomEdge - belowTop)
+  const roomAbove = Math.max(0, aboveBottom - topEdge)
   const above = roomBelow < naturalHeight && roomAbove > roomBelow
   panel.style.maxHeight = (above ? roomAbove : roomBelow) + 'px'
   panel.style.left = Math.max(left + edge, Math.min(anchor.left, left + width - panelWidth - edge)) - bounds.left + 'px'
-  panel.style.top = (above ? anchor.top - gap - panel.offsetHeight : anchor.bottom + gap) - bounds.top + 'px'
+  panel.style.top = (above ? aboveBottom - panel.offsetHeight : belowTop) - bounds.top + 'px'
 }
 
 function dismiss(restoreFocus: boolean) {
@@ -59,7 +66,7 @@ function dismiss(restoreFocus: boolean) {
 }
 
 function toggle() {
-  if (state.value === 'copying') return
+  if (props.busy) return
   if (open.value) {
     dismiss(true)
     return
@@ -86,11 +93,12 @@ function handleKeydown(event: KeyboardEvent) {
 }
 
 async function copy(format: CitationFormat) {
-  if (!open.value || state.value === 'copying') return
+  if (!open.value || props.busy) return
+  const { text, html } = props.citations[format]
+  const attempt = props.writeCitation(text, html)
+  if (!attempt) return
   clearTimeout(reset)
   state.value = 'copying'
-  const { text, html } = props.citations[format]
-  const attempt = writeClipboardText(text, html)
   dismiss(true)
 
   try {
@@ -130,7 +138,7 @@ onUnmounted(() => {
       class="tl-link copy-citation"
       type="button"
       :disabled="!clientReady"
-      :aria-disabled="state === 'copying' ? true : undefined"
+      :aria-disabled="busy ? true : undefined"
       :aria-controls="controlsId"
       :aria-expanded="open"
       @click="toggle"

@@ -4,6 +4,7 @@ import { useLocale } from '../i18n'
 import StatusBadge from './StatusBadge.vue'
 import CopyCitation from './CopyCitation.vue'
 import type { ResearchItem } from '../data/types'
+import { writeClipboardText } from '../utils/clipboard'
 
 const props = defineProps<{ items: ResearchItem[] }>()
 const { messages } = useLocale()
@@ -11,8 +12,17 @@ const { messages } = useLocale()
 const openMethod = reactive<Record<string, boolean>>({})
 const timelineRoot = ref<HTMLElement | null>(null)
 const currentId = ref(props.items[0]?.id ?? '')
+const citationBusy = ref(false)
 let currentObserver: IntersectionObserver | null = null
 const readingTargets = new Set<Element>()
+
+function writeCitation(text: string, html?: string) {
+  if (citationBusy.value) return
+  citationBusy.value = true
+  return writeClipboardText(text, html).finally(() => {
+    citationBusy.value = false
+  })
+}
 
 function tagClass(tag: string) {
   if (tag.includes('WEB TOOL')) return 'aqua'
@@ -155,7 +165,13 @@ onUnmounted(() => {
             <span v-if="item.paper" class="tl-doi">DOI · {{ item.paper.doi }}</span>
           </div>
           <div v-if="item.paper || item.link" class="tl-actions">
-            <CopyCitation v-if="item.paper" :paper-id="item.id" :citations="item.paper.citations" />
+            <CopyCitation
+              v-if="item.paper"
+              :paper-id="item.id"
+              :citations="item.paper.citations"
+              :busy="citationBusy"
+              :write-citation="writeCitation"
+            />
             <a
               v-if="item.paper"
               :href="item.paper.href"

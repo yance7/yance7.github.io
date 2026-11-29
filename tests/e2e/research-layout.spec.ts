@@ -257,6 +257,82 @@ test('research citation disclosure leaves focus on an outside pointer target', a
   await expect(outside).toBeFocused()
 })
 
+test('research citation copy guards both papers until the pending fallback completes', async ({ page }) => {
+  type ClipboardState = Window & {
+    pendingCitation?: { attempted: string[]; written: string[]; rejectFirst: () => void }
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => {
+    const trace = {
+      attempted: [] as string[],
+      written: [] as string[],
+      rejectFirst: () => {}
+    }
+    const clipboardWindow = window as ClipboardState
+    clipboardWindow.pendingCitation = trace
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: (text: string) => {
+          trace.attempted.push(text)
+          if (trace.attempted.length === 1) {
+            return new Promise<void>((_resolve, reject) => {
+              trace.rejectFirst = () => reject(new DOMException('Clipboard permission denied', 'NotAllowedError'))
+            })
+          }
+          trace.written.push(text)
+          return Promise.resolve()
+        }
+      }
+    })
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: (command: string) => {
+        const field = document.querySelector('textarea')
+        if (command !== 'copy' || !field) return false
+        trace.written.push(field.value)
+        return true
+      }
+    })
+  })
+
+  await page.goto('/en/research/')
+  const [fish, maize] = citationExpectations
+  const first = page.locator('#' + fish.id)
+  const second = page.locator('#' + maize.id)
+  const triggerName = { name: 'Copy citation' }
+  const fishTrigger = first.getByRole('button', triggerName)
+  const maizeTrigger = second.getByRole('button', triggerName)
+  const maizeFormats = second.getByRole('group', triggerName)
+  const clipboard = () => page.evaluate(() => {
+    const { attempted, written } = (window as ClipboardState).pendingCitation!
+    return { attempted, written }
+  })
+  const fishBibTeX = fish.formats.find(format => format.label === 'BibTeX')!.text
+  const maizeBibTeX = maize.formats.find(format => format.label === 'BibTeX')!.text
+
+  await fishTrigger.click()
+  await first.getByRole('group', triggerName).getByRole('button', { name: 'BibTeX' }).click()
+  await expect(first.getByRole('status')).toHaveText('Copying…')
+  await expect(second.getByRole('link', { name: /Read paper/ })).toBeEnabled()
+  await maizeTrigger.focus()
+  await page.keyboard.press('Enter')
+  await expect(maizeFormats).toBeHidden()
+  await expect(maizeTrigger).toHaveAttribute('aria-disabled', 'true')
+  expect(await clipboard()).toEqual({ attempted: [fishBibTeX], written: [] })
+
+  await page.evaluate(() => (window as ClipboardState).pendingCitation!.rejectFirst())
+  await expect(first.getByRole('status')).toHaveText('Copied')
+  await expect(maizeTrigger).toBeFocused()
+  await maizeTrigger.click()
+  await maizeFormats.getByRole('button', { name: 'BibTeX' }).click()
+  await expect(second.getByRole('status')).toHaveText('Copied')
+  expect(await clipboard()).toEqual({
+    attempted: [fishBibTeX, maizeBibTeX],
+    written: [fishBibTeX, maizeBibTeX]
+  })
+})
+
 async function researchActionGeometry(page: Page, id: string) {
   return page.locator('#' + id).evaluate(item => {
     const origin = item.getBoundingClientRect()
@@ -314,6 +390,45 @@ for (const width of [320, 1440]) {
     expect(await researchActionGeometry(page, 'corn-growth')).toEqual(before)
   })
 }
+
+test('research citation panel stays visible under the sticky header while scrolling', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expectResearchReady(page, '/en/research/', 390, 520)
+  const item = page.locator('#corn-growth')
+  const trigger = item.getByRole('button', { name: 'Copy citation' })
+  const formats = item.getByRole('group', { name: 'Copy citation' })
+  const first = formats.getByRole('button', { name: 'APA 7' })
+  await expect(trigger).toBeEnabled()
+  await page.evaluate(() => document.fonts.ready)
+  await trigger.evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await trigger.click()
+  await page.keyboard.press('Tab')
+  await expect(first).toBeFocused()
+  await expect(first).toBeInViewport({ ratio: 1 })
+
+  for (const triggerBottom of [12, -96]) {
+    await trigger.evaluate((button, target) => {
+      window.scrollBy({ top: button.getBoundingClientRect().bottom - target, behavior: 'instant' })
+    }, triggerBottom)
+    await expect.poll(() => trigger.evaluate(button => button.getBoundingClientRect().bottom)).toBeLessThanOrEqual(triggerBottom + 1)
+    await expect.poll(() => first.evaluate(option => {
+      const header = document.querySelector('.site-nav')!.getBoundingClientRect()
+      const panel = option.parentElement!.getBoundingClientRect()
+      const box = option.getBoundingClientRect()
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+      return {
+        panelBelowHeader: panel.top >= header.bottom,
+        optionInsideViewport: box.bottom <= window.innerHeight,
+        optionReceivesPointer: option.contains(hit)
+      }
+    })).toEqual({ panelBelowHeader: true, optionInsideViewport: true, optionReceivesPointer: true })
+    await expect(first).toBeFocused()
+  }
+
+  await page.keyboard.press('Escape')
+  await expect(formats).toBeHidden()
+  await expect(trigger).toBeFocused()
+})
 
 test.describe('research citation touch controls', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
