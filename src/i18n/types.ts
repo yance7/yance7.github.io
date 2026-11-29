@@ -125,7 +125,6 @@ export interface UiMessages {
     international: string
     national: string
     regional: string
-    pending: string
     sourceLabel: string
     honorsUnit: string
   }

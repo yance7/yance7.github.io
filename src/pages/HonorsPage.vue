@@ -30,8 +30,6 @@ const honorsWithCoordinate = computed(() => honors.value.map((honor, index) => (
   coordinate: index + 1
 })))
 
-const pendingHonors = computed(() => honorsWithCoordinate.value.filter((honor) => honor.scope === 'pending'))
-
 const filteredHonors = computed(() => {
   if (activeCategory.value === 'all') return honorsWithCoordinate.value
   return honorsWithCoordinate.value.filter((h) => h.scope === activeCategory.value)
@@ -99,24 +97,13 @@ function sourceHost(url: string) {
               <span v-if="h.source" class="honor-source">{{ messages.honors.sourceLabel }}: {{ sourceHost(h.source) }}</span>
             </span>
           </div>
-          <span class="honor-level-tag">{{ scopeLabel[h.scope] }}</span>
+          <span v-if="h.scope !== 'pending'" class="honor-level-tag">{{ scopeLabel[h.scope] }}</span>
         </article>
       </TransitionGroup>
       <div v-if="!filteredHonors.length" class="archive-empty" role="status">
         <p>{{ messages.empty.honors }}</p>
         <YanceButton v-if="activeCategory !== 'all'" variant="quiet" @click="setCategory('all')">{{ messages.empty.viewAll }}</YanceButton>
       </div>
-
-      <details v-if="pendingHonors.length" class="honor-pending">
-        <summary>{{ sections.pending.label }} · {{ pendingHonors.length }}</summary>
-        <p>{{ sections.pending.note }}</p>
-        <ul>
-          <li v-for="h in pendingHonors" :key="h.id">
-            <time :datetime="h.date.replace('.', '-')">{{ h.date }}</time>
-            <span>{{ h.title }} · {{ h.org }}</span>
-          </li>
-        </ul>
-      </details>
     </section>
   </div>
 </template>

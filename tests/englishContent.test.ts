@@ -158,7 +158,7 @@ describe('English content hygiene', () => {
     }
 
     expect(getLocalizedNavItems('en')[0]).toMatchObject({ desc: 'Personal archive overview' })
-    expect(getLocalizedAcademics('en').sections.apArchive.copy).toContain('All nine completed AP exams received a 5')
+    expect(getLocalizedAcademics('en').sections.apArchive.copy).toContain('All nine completed AP exams received a score of 5.')
     expect(uiMessages.en.common.proofLinks).toBe('Evidence & links')
     expect(uiMessages.en.actions.enterProject).toBe('View project')
     expect(uiMessages.en.actions.exploreAcademics).toBe('View academic profile')
