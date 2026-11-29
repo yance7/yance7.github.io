@@ -124,6 +124,29 @@ test('keeps the concert footer below the first viewport while the archive loads'
   }
 })
 
+test('reveals the concert archive at the bottom after the loading footer has appeared', async ({ page }) => {
+  test.skip(!useProductionPreview, 'The built concert page loads its own page chunk')
+  await page.setViewportSize({ width: 1280, height: 568 })
+  const releaseConcerts = await holdScript(page, '**/assets/vue/ConcertsPage-*.js')
+  const footer = page.getByRole('contentinfo')
+  const shell = page.locator('.site-shell')
+  try {
+    await page.goto('/concerts/', { waitUntil: 'commit' })
+    await waitForHydration(page)
+    await expect(shell).toHaveAttribute('data-page-load-state', 'loading')
+    await expect(footer.locator('.reveal.revealed')).toHaveCount(2)
+
+    releaseConcerts()
+    await expect(shell).toHaveAttribute('data-page-load-state', 'ready')
+    await expect(page.locator('.concert-rail-card').first()).toBeAttached()
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+    await expect(footer).toBeInViewport()
+    await expect(page.locator('.concert-rail-card.reveal:not(.revealed)')).toHaveCount(0)
+  } finally {
+    releaseConcerts()
+  }
+})
+
 test('keeps a focused concert footer link through a delayed page load', async ({ page }) => {
   test.skip(!useProductionPreview, 'The built concert page contains the startup footer and separate page chunk')
   const releaseEntry = await holdScript(page, '**/assets/vue/main-*.js')

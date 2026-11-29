@@ -132,16 +132,19 @@ function handleScroll() {
 }
 
 function startListeners() {
-  if (listening) return
-  listening = true
+  if (!listening) {
+    listening = true
+    window.addEventListener('hashchange', handleHashChange)
+    window.addEventListener('popstate', handleRestore)
+    window.addEventListener('pageshow', handleRestore)
+    document.addEventListener('focusin', handleFocus)
+    motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    motionQuery.addEventListener('change', handleMotionChange)
+  }
+
+  // A later group can start observing after the previous group has settled.
   window.addEventListener('scroll', handleScroll, { passive: true })
-  window.addEventListener('hashchange', handleHashChange)
-  window.addEventListener('popstate', handleRestore)
-  window.addEventListener('pageshow', handleRestore)
-  document.addEventListener('focusin', handleFocus)
-  motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
-  motionQuery.addEventListener('change', handleMotionChange)
-  if ('ResizeObserver' in window) {
+  if (!bottomResizeObserver && 'ResizeObserver' in window) {
     bottomResizeObserver = new ResizeObserver(handleScroll)
     bottomResizeObserver.observe(document.documentElement)
   }
