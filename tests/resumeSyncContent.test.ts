@@ -10,9 +10,14 @@ import {
 } from '../src/data/locales'
 
 const locales = ['zh-CN', 'zh-HK', 'en'] as const
+const currentApCourses = {
+  'zh-CN': ['物理 C 力学', '物理 C 电磁学', '宏观经济学'],
+  'zh-HK': ['物理 C 力學', '物理 C 電磁學', '宏觀經濟學'],
+  en: ['Physics C: Mechanics', 'Physics C: Electricity and Magnetism', 'Macroeconomics']
+}
 
 describe('resume-synced content contracts', () => {
-  it('keeps the four academic cards and single-sitting SAT copy consistent in every locale', () => {
+  it('keeps the four academic cards without a separate SAT single-sitting note', () => {
     for (const locale of locales) {
       const academics = getLocalizedAcademics(locale)
 
@@ -24,12 +29,20 @@ describe('resume-synced content contracts', () => {
       expect(academics.stats[2]?.value).toBe('108')
       expect(academics.stats[3]?.value).toBe('8.0')
       expect(academics.stats[3]?.note).toContain('8.5')
-      expect(academics.satSingle).toMatchObject({ value: '1510' })
-      expect(academics.satSingle.note).toContain('710')
-      expect(academics.satSingle.note).toContain('800')
-      expect(academics.apScores.filter(({ status }) => status === 'done')).toHaveLength(9)
-      expect(academics.apScores.filter(({ status }) => status === 'pending')).toHaveLength(3)
-      expect(academics.sections.apArchive.copy).toMatch(/尚无成绩|尚無成績|no scores/i)
+      expect(academics).not.toHaveProperty('satSingle')
+    }
+  })
+
+  it('preserves the nine AP 5s and the names of the three current courses in every locale', () => {
+    for (const locale of locales) {
+      const { apScores, sections } = getLocalizedAcademics(locale)
+      const completed = apScores.filter(({ status }) => status === 'done')
+      const current = apScores.filter(({ status }) => status === 'pending')
+
+      expect(completed.map(({ score }) => score)).toEqual(Array<number>(9).fill(5))
+      expect(current.map(({ name }) => name)).toEqual(currentApCourses[locale])
+      expect(current.every(({ score }) => score === null)).toBe(true)
+      expect(sections.apArchive.copy).not.toMatch(/尚无成绩|尚無成績|no scores?/iu)
     }
   })
 

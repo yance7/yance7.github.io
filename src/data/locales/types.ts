@@ -27,23 +27,21 @@ export interface SiteLocaleCopy {
 
 export interface AcademicsLocaleCopy {
   stats: AcademicStat[]
-  satSingle: { label: string; value: string; note: string }
   apScores: ApScore[]
   sections: {
     scoreboard: { label: string; title: string; accent: string; copy: string }
-    apArchive: { label: string; title: string; accent: string; copy: string; panelLabel: string; noScoreLabel: string }
+    apArchive: { label: string; title: string; accent: string; copy: string; panelLabel: string; inProgressLabel: string }
   }
 }
 
 export interface HonorsLocaleCopy {
   categories: Array<{ key: HonorFilter; label: string }>
-  scopeLabels: Record<HonorScope, string>
+  scopeLabels: Record<Exclude<HonorScope, 'pending'>, string>
   statLabels: Record<HonorFilter, { label: string; note: string }>
   entities: Record<string, Pick<Honor, 'title' | 'org' | 'evidence' | 'source'>>
   sections: {
     milestones: { label: string; title: string; accent: string; copy: string }
     archive: { label: string; titleSuffix: string; accent: string; copy: string }
-    pending: { label: string; note: string }
   }
 }
 

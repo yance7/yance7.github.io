@@ -2,15 +2,14 @@ import { expect, test } from '@playwright/test'
 import { waitForHydration } from './helpers/hydration'
 
 const locales = [
-  { route: '/academics/', pending: '当前课程 · 尚无成绩' },
-  { route: '/zh-hk/academics/', pending: '目前課程 · 尚無成績' },
-  { route: '/en/academics/', pending: 'Current course · No score yet' }
+  { route: '/academics/', status: '进行中', courses: ['物理 C 力学', '物理 C 电磁学', '宏观经济学'] },
+  { route: '/zh-hk/academics/', status: '進行中', courses: ['物理 C 力學', '物理 C 電磁學', '宏觀經濟學'] },
+  { route: '/en/academics/', status: 'In Progress', courses: ['Physics C: Mechanics', 'Physics C: Electricity and Magnetism', 'Macroeconomics'] }
 ] as const
 
-test('academic scores and current AP courses stay readable across locales at a narrow viewport', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 800 })
-
-  for (const locale of locales) {
+for (const locale of locales) {
+  test(`${locale.route} academic scores and current AP courses stay readable at a narrow viewport`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 })
     await page.goto(locale.route)
     await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'ready')
 
@@ -22,8 +21,7 @@ test('academic scores and current AP courses stay readable across locales at a n
     await expect(cards.nth(1).locator('b')).toHaveText('1560')
     await expect(cards.nth(1).locator('.metric-label')).toContainText('SAT')
     await expect(cards.nth(3).locator('b')).toHaveText('8.0')
-    await expect(page.locator('.scoreboard-note')).toContainText('1510')
-    await expect(page.locator('.scoreboard-note')).toContainText('710')
+    await expect(page.locator('#sec-scoreboard')).not.toContainText(/SAT (?:单次成绩|單次成績|single sitting)/iu)
     const metricGeometry = await strip.evaluate(element => {
       const stripRight = element.getBoundingClientRect().right
       return [...element.querySelectorAll<HTMLElement>('.metric-card')].map(card => {
@@ -47,12 +45,16 @@ test('academic scores and current AP courses stay readable across locales at a n
     })
     expect(metricGeometry.every(({ cardFitsStrip, valueFitsCard }) => cardFitsStrip && valueFitsCard), JSON.stringify(metricGeometry)).toBe(true)
 
-    const pending = page.locator('.ap-row.pending')
-    await expect(pending).toHaveCount(3)
-    await expect(pending.first().locator('.ap-main small')).toContainText(locale.pending)
+    const archive = page.locator('#sec-ap-archive')
+    await expect(archive.locator('.ap-row.done .ap-badge')).toHaveText(Array<string>(9).fill('5'))
+    const current = archive.locator('.ap-row.pending')
+    await expect(current.locator('strong')).toHaveText([...locale.courses])
+    await expect(current.locator('small')).toHaveText(Array<string>(3).fill(`Grade 12 · ${locale.status}`))
+    await expect(current.locator('.ap-badge')).toHaveCount(0)
+    await expect(archive).not.toContainText(/尚无成绩|尚無成績|no scores?/iu)
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
-  }
-})
+  })
+}
 
 test('the English FishFreshNet V2 title and expanded methods fit a narrow viewport', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 })

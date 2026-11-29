@@ -2,7 +2,7 @@ import type { HonorsLocaleCopy } from '../types.ts'
 
 export const honorsCopy = {
   categories: [{ key: 'all', label: 'All' }, { key: 'international', label: 'International' }, { key: 'national', label: 'National' }, { key: 'regional', label: 'Provincial & municipal' }],
-  scopeLabels: { international: 'International', national: 'National', regional: 'Provincial & municipal', pending: 'To verify' },
+  scopeLabels: { international: 'International', national: 'National', regional: 'Provincial & municipal' },
   statLabels: {
     all: { label: 'honors', note: '2025 — 2026' },
     international: { label: 'International', note: 'UKChO · BBO · USACO · TRAE' },
@@ -26,7 +26,6 @@ export const honorsCopy = {
   },
   sections: {
     milestones: { label: 'MILESTONES', title: 'Every award is', accent: 'evidence of motion', copy: 'Awards mark the route; the more useful signal is the habit of continuing upward.' },
-    archive: { label: 'ARCHIVE', titleSuffix: 'honors', accent: 'on record', copy: 'Reverse chronological, grouped by international, national, and provincial/municipal scope; district-level records are listed for verification.' },
-    pending: { label: 'To verify', note: 'Scope or source still needs confirmation; kept in All.' }
+    archive: { label: 'ARCHIVE', titleSuffix: 'honors', accent: 'on record', copy: 'Newest first, with filters for international, national, and provincial or municipal competitions.' }
   }
 } satisfies HonorsLocaleCopy

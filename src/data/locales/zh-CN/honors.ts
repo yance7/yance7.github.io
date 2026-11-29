@@ -3,7 +3,7 @@ import type { HonorsLocaleCopy } from '../types.ts'
 
 export const honorsCopy = {
   categories: honorCategories.map(({ key, label }) => ({ key, label })),
-  scopeLabels: { international: '国际', national: '全国', regional: '省市级', pending: '待核验' },
+  scopeLabels: { international: '国际', national: '全国', regional: '省市级' },
   statLabels: {
     all: { label: '项荣誉', note: '2025 — 2026' },
     international: { label: '国际', note: 'UKChO · BBO · USACO · TRAE' },
@@ -27,7 +27,6 @@ export const honorsCopy = {
   },
   sections: {
     milestones: { label: 'MILESTONES', title: '每一枚奖章，都是', accent: '向上的证据', copy: '奖项是坐标，不是终点；真正重要的是仍然保持向上的惯性。' },
-    archive: { label: 'ARCHIVE', titleSuffix: '枚', accent: '坐标', copy: '按时间倒序排列，按国际、全国与省市级归类；区级记录列入待核验清单。' },
-    pending: { label: '待核验', note: '赛事层级或来源待确认，保留在「全部」中。' }
+    archive: { label: 'ARCHIVE', titleSuffix: '枚', accent: '坐标', copy: '按时间倒序排列，可按国际、全国与省市级赛事筛选。' }
   }
 } satisfies HonorsLocaleCopy

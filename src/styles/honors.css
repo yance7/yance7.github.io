@@ -154,48 +154,6 @@
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
-.honor-pending {
-  margin-top: 28px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line-faint);
-  color: var(--muted);
-  font-family: var(--font-interface);
-  font-size: var(--text-sm);
-  line-height: 1.7;
-}
-.honor-pending summary {
-  cursor: pointer;
-  color: var(--ink);
-  font-family: var(--font-technical);
-  font-size: var(--text-xs);
-  letter-spacing: var(--tracking-latin-wide);
-  text-transform: uppercase;
-}
-.honor-pending p {
-  max-width: 60ch;
-  margin: 10px 0;
-  color: var(--dim);
-}
-.honor-pending ul {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.honor-pending li {
-  display: flex;
-  gap: 12px;
-  align-items: baseline;
-  overflow-wrap: anywhere;
-}
-.honor-pending time {
-  color: var(--gold-text);
-  font-family: var(--font-technical);
-  font-size: var(--text-xs);
-  white-space: nowrap;
-}
-
 /* ===== 荣誉页面级响应式补丁 ===== */
 @media (max-width: 900px) {
   .honor-card { gap: var(--space-4); padding-inline: var(--space-5); }

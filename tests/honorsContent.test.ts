@@ -83,7 +83,7 @@ describe('honors archive content contract', () => {
     }
   })
 
-  it('keeps district-level records in the pending list for every locale', () => {
+  it('keeps district-level records in the pending scope for every locale', () => {
     for (const locale of locales) {
       expect(getLocalizedHonors(locale).filter((honor) => honor.scope === 'pending').map((honor) => honor.id))
         .toEqual(['chaoyang-jinpeng-2026-second', 'chaoyang-sti-2025-first'])
