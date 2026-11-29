@@ -15,7 +15,7 @@ const { locale, messages } = useLocale()
 const home = computed(() => getLocalizedHomeCopy(locale.value))
 const greeting = computed(() => home.value.heroGreeting)
 const statement = computed(() => home.value.heroStatement)
-const { state, animateParticles, isIntroActive, introStartedAt, fontState } = useHomeHeroIntro(greeting, statement)
+const { state, animateParticles, isIntroActive, introStartedAt, fontState, completeIntro } = useHomeHeroIntro(greeting, statement)
 const visual = ref<HTMLElement | null>(null)
 </script>
 
@@ -34,6 +34,7 @@ const visual = ref<HTMLElement | null>(null)
           :statement="statement"
           :intro-started-at="introStartedAt"
           :font-state="fontState"
+          @complete="completeIntro"
         />
       </div>
 

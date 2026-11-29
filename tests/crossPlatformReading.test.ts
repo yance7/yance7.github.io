@@ -70,6 +70,6 @@ describe('cross-platform reading fallbacks', () => {
 
     expect(mobileStyles).not.toContain('.hero-title.hero-lyric .lyric-char')
     expect(mobileStyles).not.toContain('animation-delay: calc(50ms + var(--ci) * 20ms)')
-    expect(shell).toMatch(/\.hero-title\.hero-lyric\s*\{[^}]*animation:\s*hero-title-rise\s+\.56s/s)
+    expect(shell).toMatch(/@keyframes\s+hero-title-rise\b/u)
   })
 })

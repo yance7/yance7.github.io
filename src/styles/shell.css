@@ -310,7 +310,7 @@ html:not([data-js='true']) .startup-shell { display: none; }
   padding: clamp(32px, 6vw, 72px) var(--w-pad);
   color: var(--ink);
 }
-.shell-fallback-kicker {
+.shell-fallback .shell-fallback-kicker {
   margin: 0 0 12px;
   color: var(--gold);
   font-family: var(--font-technical);
@@ -320,14 +320,14 @@ html:not([data-js='true']) .startup-shell { display: none; }
 }
 .shell-fallback h1 { margin: 0 0 16px; font-family: var(--font-editorial); font-size: clamp(1.8rem, 4vw, 3rem); line-height: 1.15; }
 .shell-fallback p { max-width: var(--w-editorial); margin: 0 0 16px; color: var(--muted); font-family: var(--font-prose); line-height: 1.8; }
-.shell-fallback .shell-fallback-epigraph { margin: -4px 0 16px; font-family: var(--font-editorial); font-style: italic; font-size: clamp(1.05rem, 2vw, 1.3rem); line-height: 1.6; }
 .shell-fallback .shell-fallback-credit {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px;
-  margin: -4px 0 16px; color: var(--dim);
+  margin: 0 0 16px; color: var(--dim); overflow-wrap: anywhere;
   font-family: var(--font-technical); font-size: var(--text-xs); letter-spacing: var(--tracking-latin-meta);
 }
 .shell-fallback .shell-fallback-credit b { color: var(--ink); font-weight: 450; }
 .shell-fallback .shell-fallback-credit i { color: var(--gold); font-style: normal; opacity: .75; }
+.shell-fallback .shell-fallback-credit cite { color: var(--gold); font-style: normal; }
 .shell-fallback-list { display: grid; gap: 12px; margin: 24px 0 0; padding: 0; list-style: none; }
 .shell-fallback-list li { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid var(--line-faint); font-family: var(--font-interface); }
 .shell-fallback-list time { color: var(--gold); font-family: var(--font-technical); font-size: var(--text-xs); }
@@ -364,37 +364,38 @@ html[data-theme='dark'] .orbit-knob { transform: translateX(24px); background: v
 /* ===== 档案 Hero ===== */
 .archive-hero {
   max-width: var(--w-max); margin: 0 auto;
-  padding: var(--space-hero-block) var(--w-pad) clamp(48px, 8vh, 100px);
+  padding: clamp(2rem, 5.5vw, 4.5rem) var(--w-pad) clamp(48px, 8vh, 100px);
 }
-.hero-inner { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 40px; align-items: start; }
+.archive-hero--error { padding-top: var(--space-hero-block); }
+.hero-main { max-width: 860px; min-width: 0; }
 
 .hero-kicker {
   margin: 0 0 var(--space-4); font-family: var(--font-technical); font-size: var(--type-meta-size);
   letter-spacing: var(--tracking-latin-wide); color: var(--gold); text-transform: uppercase;
-  opacity: 0; transform: translateY(10px);
-  animation: hero-stagger-in var(--dur-base) var(--ease-out) .1s forwards;
 }
 .hero-title {
-  margin: 0 0 var(--space-5); max-width: 900px;
+  margin: 0 0 var(--space-4);
   font-family: var(--font-editorial); font-weight: 400;
   font-size: clamp(2.8rem, 6vw, 5.6rem); line-height: 1.02; letter-spacing: -.03em;
   text-wrap: balance;
   word-break: normal;
   line-break: strict;
-  opacity: 0; transform: translateY(16px);
-  animation: hero-stagger-in var(--dur-base) var(--ease-out) .34s forwards;
 }
 .hero-title.hero-heading {
-  opacity: 1; transform: none; animation: hero-title-rise .56s var(--ease-out) both;
   letter-spacing: -.035em;
 }
 .hero-title.hero-lyric {
-  max-width: 860px;
   font-style: italic;
   font-size: clamp(1.9rem, 3.8vw, 3.4rem);
-  line-height: 1.45;
+  line-height: 1.38;
   letter-spacing: .01em;
-  opacity: 1; transform: none; animation: hero-title-rise .56s var(--ease-out) both;
+}
+.hero-title.hero-lyric:lang(en) {
+  max-width: 27ch;
+  font-size: clamp(1.9rem, 4.6vw, 4.35rem);
+  line-height: 1.15;
+  letter-spacing: -.015em;
+  overflow-wrap: break-word;
 }
 .hero-title.hero-works-title {
   display: flex;
@@ -412,43 +413,35 @@ html[data-theme='dark'] .orbit-knob { transform: translateX(24px); background: v
 .hero-title.hero-lyric::after { color: var(--gold); font-style: normal; }
 .hero-title.hero-lyric::before { content: '「'; margin-right: .16em; }
 .hero-title.hero-lyric::after { content: '」'; margin-left: .16em; }
+.hero-title.hero-lyric:lang(en)::before { content: '“'; }
+.hero-title.hero-lyric:lang(en)::after { content: '”'; }
 .hero-title.hero-works-title .lyric-char { flex: 0 0 auto; }
-.lyric-word { display: inline-block; white-space: nowrap; }
-.lyric-space { display: inline-block; position: relative; width: .3em; flex: 0 0 auto; }
-/* Real space text keeps the raw heading crawlable; it is taken out of flow so the
-   lyric inline layout and glyph positions stay identical to the approved baseline. */
-.lyric-space-copy { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; }
-/* Archive titles are readable on the first frame; the H1 container carries the
-   single group rise instead of per-character opacity animation. */
 .lyric-char { display: inline-block; }
-html[data-locale='en'] .hero-title.hero-heading {
-  max-width: min(100%, 16ch);
-  text-wrap: balance;
+/* A fragment can open below this title while the entrance is still waiting. */
+html[data-vue-enhanced='true'] .archive-hero .hero-title.reveal:not(.revealed) {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Keep the same animation before and after takeover of prerendered headings. */
+  html[data-js='true']:not([data-initial-hash]) .archive-hero .hero-title:not(.reveal:not(.revealed)) {
+    animation: hero-title-rise .7s var(--ease-out) both;
+  }
 }
 @keyframes hero-title-rise { from { transform: translateY(12px); } to { transform: none; } }
 .hero-copy {
   max-width: 64ch; margin: 0; color: var(--muted);
   font-family: var(--font-prose);
   font-size: clamp(1rem, 1.6vw, 1.22rem); line-height: 1.85;
-  opacity: 0; transform: translateY(12px);
-  animation: hero-stagger-in var(--dur-base) var(--ease-out) .46s forwards;
 }
-.hero-epigraph {
-  max-width: 56ch;
-  margin: calc(-1 * var(--space-3)) 0 var(--space-4);
-  font-family: var(--font-editorial); font-style: italic;
-  font-size: clamp(1.08rem, 1.65vw, 1.38rem); line-height: 1.65; letter-spacing: .01em;
-  color: var(--muted);
-}
-@keyframes hero-stagger-in { to { opacity: 1; transform: none } }
 .lyric-credit {
-  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-  margin: 18px 0 0;
+  display: flex; align-items: baseline; gap: .25em .8em; flex-wrap: wrap;
+  margin: 0 0 var(--space-4); line-height: 1.6; overflow-wrap: anywhere;
   font-family: var(--font-technical); font-size: var(--type-meta-size); letter-spacing: var(--tracking-latin-meta); color: var(--dim);
 }
 .lyric-credit b { color: var(--ink); font-weight: 450; }
 .lyric-credit i { color: var(--gold); font-style: normal; opacity: .75; }
-.lyric-credit .lc-album { color: var(--gold); }
+.lyric-credit .lc-release { color: var(--gold); font-style: normal; }
 .hero-line { position: relative; width: min(560px, 76%); height: 1px; margin-top: 42px; background: linear-gradient(90deg, var(--gold), transparent); }
 .hero-line span {
   position: absolute; top: -3px; left: 0; width: 7px; height: 7px; border-radius: 50%;

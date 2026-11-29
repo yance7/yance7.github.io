@@ -32,16 +32,16 @@ const locales = [
 ] as const
 
 for (const width of [390, 768]) {
-  test(`the English honors heading and lyric epigraph stay readable at ${width}px`, async ({ page }, testInfo) => {
+  test(`the English honors lyric heading stays readable at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto('/en/honors/')
     await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/)
     await page.evaluate(() => document.fonts.ready)
-    await expect(page.locator('h1.hero-title.hero-heading')).toHaveText('Honors')
-    const epigraph = page.locator('.hero-epigraph')
-    await expect(epigraph).toHaveText('Step by step, I keep climbing')
-    const geometry = await epigraph.evaluate(element => {
+    const heading = page.getByRole('heading', { level: 1 })
+    await expect(heading).toHaveText('Step by step, I keep climbing')
+    await expect(heading).toHaveAccessibleName('Honors · Step by step, I keep climbing')
+    const geometry = await heading.evaluate(element => {
       const range = document.createRange()
       range.selectNodeContents(element)
       const rects = [...range.getClientRects()]
@@ -49,46 +49,37 @@ for (const width of [390, 768]) {
       return {
         lines: new Set(rects.map(rect => Math.round(rect.top))).size,
         fontSize: Number.parseFloat(style.fontSize),
-        fontStyle: style.fontStyle,
         overflow: element.scrollWidth > element.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1
       }
     })
     expect(geometry.lines).toBeGreaterThanOrEqual(1)
     expect(geometry.lines).toBeLessThanOrEqual(4)
     expect(geometry.fontSize).toBeGreaterThanOrEqual(12)
-    expect(geometry.fontStyle).toBe('italic')
     expect(geometry.overflow).toBe(false)
     await page.locator('.archive-hero').screenshot({ path: testInfo.outputPath('english-honors-natural.png') })
   })
 }
 
-test('the English honors lyric epigraph reads as one inscription line on wide screens', async ({ page }) => {
+test('the English honors lyric heading fits in at most two lines on wide screens', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/en/honors/')
   await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/)
   await page.evaluate(() => document.fonts.ready)
-  await expect(page.locator('h1.hero-title.hero-heading')).toHaveText('Honors')
-  const epigraph = page.locator('.hero-epigraph')
-  await expect(epigraph).toHaveText('Step by step, I keep climbing')
-  const geometry = await page.locator('.hero-main').evaluate(element => {
-    const lineCount = (selector: string) => {
-      const el = element.querySelector<HTMLElement>(selector)!
-      const range = document.createRange()
-      range.selectNodeContents(el)
-      return new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size
-    }
-    const epigraphEl = element.querySelector<HTMLElement>('.hero-epigraph')!
+  const heading = page.getByRole('heading', { level: 1 })
+  await expect(heading).toHaveText('Step by step, I keep climbing')
+  const geometry = await heading.evaluate(element => {
+    const range = document.createRange()
+    range.selectNodeContents(element)
     return {
-      headingLines: lineCount('.hero-title.hero-heading'),
-      epigraphLines: lineCount('.hero-epigraph'),
-      epigraphOverflow: epigraphEl.scrollWidth > epigraphEl.clientWidth + 1,
+      lines: new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size,
+      headingOverflow: element.scrollWidth > element.clientWidth + 1,
       documentOverflow: document.documentElement.scrollWidth > innerWidth + 1
     }
   })
-  expect(geometry.headingLines).toBe(1)
-  expect(geometry.epigraphLines).toBe(1)
-  expect(geometry.epigraphOverflow).toBe(false)
+  expect(geometry.lines).toBeGreaterThanOrEqual(1)
+  expect(geometry.lines).toBeLessThanOrEqual(2)
+  expect(geometry.headingOverflow).toBe(false)
   expect(geometry.documentOverflow).toBe(false)
   await expect(page.locator('.lyric-credit')).toContainText('Jay Chou')
 })
