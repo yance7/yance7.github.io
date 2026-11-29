@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { resolve, sep } from 'node:path'
+import { expectInSafeArea, expectTouchTarget, setSafeInsets } from './helpers/safe-area'
 
 for (const preference of ['reduced motion', 'forced colors'] as const) {
   test(`@pointer-refinement shared buttons keep static feedback under ${preference}`, async ({ page }) => {
@@ -155,6 +157,54 @@ test('lightbox keeps metadata and quiet control chrome bounded', async ({ page }
 
   await page.keyboard.press('Escape')
   await expect(lightbox).toHaveCount(0)
+})
+
+test.describe('lightbox safe area', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  for (const sample of [
+    { width: 390, height: 844, insets: { top: 43, right: 0, bottom: 28, left: 0 } },
+    { width: 760, height: 390, insets: { top: 0, right: 35, bottom: 21, left: 39 } }
+  ]) {
+    test(`multi-image lightbox keeps touch controls in the safe area at ${sample.width}×${sample.height}`, async ({ page, browserName }) => {
+      test.skip(browserName !== 'chromium', 'Uses Chromium safe area emulation')
+      const { width, height, insets } = sample
+      await page.setViewportSize({ width, height })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await setSafeInsets(page, insets)
+      const fixtureRoot = process.env.MEDIA_FIXTURE_ROOT ?? resolve(process.cwd(), 'test-results/media-fixture')
+      await page.route('**/media-fixture/**', route => {
+        const path = new URL(route.request().url()).pathname.slice('/media-fixture/'.length)
+        const file = resolve(fixtureRoot, path || 'index.html')
+        return file.startsWith(fixtureRoot + sep) ? route.fulfill({ path: file }) : route.abort()
+      })
+      await page.route('**/assets/images/concerts/originals/fixture-*.jpg', route => route.fulfill({
+        path: resolve(process.cwd(), 'public/assets/images/concerts/originals/concert-20251108-kpl-finals.jpg')
+      }))
+      await page.goto('/media-fixture/?view=lightbox', { waitUntil: 'domcontentloaded' })
+      await expect(page.locator('html')).toHaveAttribute('data-fixture-ready', 'true')
+
+      const dialog = page.getByRole('dialog', { name: 'Concert poster gallery' })
+      const close = dialog.getByRole('button', { name: 'Close lightbox' })
+      const previous = dialog.getByRole('button', { name: 'Previous image' })
+      const next = dialog.getByRole('button', { name: 'Next image' })
+      await expect(close).toBeFocused()
+      await expect(dialog.locator('.lb-stage img')).toHaveClass(/loaded/)
+      for (const target of [close, previous, next]) {
+        await expectInSafeArea(target, insets)
+        await expectTouchTarget(target)
+      }
+      await expectInSafeArea(dialog.locator('.lb-stage img'), insets)
+      await expectInSafeArea(dialog.locator('.lb-meta'), insets)
+
+      await next.tap()
+      await expect(dialog.locator('.lb-meta-index')).toHaveText('2 / 2')
+      await previous.tap()
+      await expect(dialog.locator('.lb-meta-index')).toHaveText('1 / 2')
+      await close.tap()
+      await expect(dialog).toHaveCount(0)
+    })
+  }
 })
 
 test('archive proof links share one semantic primitive across works and research', async ({ page }) => {

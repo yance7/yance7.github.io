@@ -340,49 +340,44 @@ test.describe('suggestion geometry', () => {
   })
 
   for (const viewport of [{ width: 1366, height: 640 }, { width: 1280, height: 680 }, { width: 320, height: 568 }, { width: 390, height: 844 }]) {
-    test(`preserves homepage geometry at ${viewport.width}×${viewport.height}`, async ({ browser, page, baseURL }) => {
+    test(`preserves homepage geometry at ${viewport.width}×${viewport.height}`, async ({ page }) => {
       await page.setViewportSize(viewport)
       const colorScheme = viewport.width === 1366 || viewport.width === 320 ? 'dark' : 'light'
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' })
-      const quietContext = await browser.newContext({ baseURL, locale: 'zh-CN', viewport, reducedMotion: 'reduce', colorScheme })
-      try {
-        const quietPage = await quietContext.newPage()
-        await quietPage.goto('/')
-        await waitForHydration(quietPage)
-        await expect(suggestion(quietPage)).toHaveCount(0)
-        const baseline = await enhancedHomeGeometry(quietPage)
+      // The query keeps this visit quiet while both measurements share one viewport and browser context.
+      await page.goto('/?geometry-reference')
+      await waitForHydration(page)
+      await expect(suggestion(page)).toHaveCount(0)
+      const baseline = await enhancedHomeGeometry(page)
 
-        await page.goto('/')
-        await waitForHydration(page)
-        const prompt = suggestion(page)
-        await expect(prompt).toBeVisible()
-        const shown = await enhancedHomeGeometry(page)
-        expectSameGeometry(shown, baseline)
-        const tip = await prompt.evaluate(element => {
-          const { left, top, right, bottom } = element.getBoundingClientRect()
-          return { left, top, right, bottom }
-        })
-        const frame = shown.at(-1)!
-        expect(tip.left).toBeGreaterThanOrEqual(frame.left)
-        expect(tip.right).toBeLessThanOrEqual(frame.right)
-        expect(tip.top).toBeGreaterThanOrEqual(frame.top)
-        expect(tip.bottom).toBeLessThanOrEqual(frame.bottom)
-        shown.slice(0, -1).forEach((obstacle, position) => {
-          const separate = tip.right <= obstacle.left || tip.left >= obstacle.right || tip.bottom <= obstacle.top || tip.top >= obstacle.bottom
-          expect(separate, `${homeLayoutSelectors[position]} intersects the language suggestion`).toBe(true)
-        })
-        for (const control of await prompt.locator('a, button').all()) {
-          const bounds = await control.boundingBox()
-          expect(bounds?.width ?? 0).toBeGreaterThanOrEqual(44)
-          expect(bounds?.height ?? 0).toBeGreaterThanOrEqual(44)
-        }
-
-        await prompt.getByRole('button', { name: '关闭语言建议' }).click()
-        await expect(prompt).toHaveCount(0)
-        expectSameGeometry(await enhancedHomeGeometry(page), baseline)
-      } finally {
-        await quietContext.close()
+      await page.goto('/')
+      await waitForHydration(page)
+      const prompt = suggestion(page)
+      await expect(prompt).toBeVisible()
+      const shown = await enhancedHomeGeometry(page)
+      expectSameGeometry(shown, baseline)
+      const tip = await prompt.evaluate(element => {
+        const { left, top, right, bottom } = element.getBoundingClientRect()
+        return { left, top, right, bottom }
+      })
+      const frame = shown.at(-1)!
+      expect(tip.left).toBeGreaterThanOrEqual(frame.left)
+      expect(tip.right).toBeLessThanOrEqual(frame.right)
+      expect(tip.top).toBeGreaterThanOrEqual(frame.top)
+      expect(tip.bottom).toBeLessThanOrEqual(frame.bottom)
+      shown.slice(0, -1).forEach((obstacle, position) => {
+        const separate = tip.right <= obstacle.left || tip.left >= obstacle.right || tip.bottom <= obstacle.top || tip.top >= obstacle.bottom
+        expect(separate, `${homeLayoutSelectors[position]} intersects the language suggestion`).toBe(true)
+      })
+      for (const control of await prompt.locator('a, button').all()) {
+        const bounds = await control.boundingBox()
+        expect(bounds?.width ?? 0).toBeGreaterThanOrEqual(44)
+        expect(bounds?.height ?? 0).toBeGreaterThanOrEqual(44)
       }
+
+      await prompt.getByRole('button', { name: '关闭语言建议' }).click()
+      await expect(prompt).toHaveCount(0)
+      expectSameGeometry(await enhancedHomeGeometry(page), baseline)
     })
   }
 })

@@ -617,7 +617,7 @@ export function useHomeHeroSlideshow(options: UseHomeHeroSlideshowOptions) {
   function touchDown(event: PointerEvent) {
     if (event.pointerType !== 'touch') return
     touchPointers.add(event.pointerId)
-    controller.setEnvironment({ touchActive: true })
+    controller.setEnvironment({ hovered: false, touchActive: true })
   }
 
   function touchEnd(event: PointerEvent) {

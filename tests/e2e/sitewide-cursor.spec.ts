@@ -293,6 +293,45 @@ test('restores the native cursor when touch input reaches a fine-pointer page', 
   await expect(page.locator('html')).toHaveClass(/sitewide-cursor-active/)
 })
 
+test('@pointer-refinement touch compatibility events keep the native cursor until fresh mouse input', async ({ page, context, browserName, hasTouch }) => {
+  test.skip(browserName !== 'chromium' || hasTouch, 'native mixed input requires desktop Chromium')
+  await page.goto('/en/research/')
+  await waitForHydration(page)
+  const root = page.locator('html')
+  const cursor = page.locator('.sitewide-cursor')
+  const point = await page.locator('.hero-copy').evaluate(element => {
+    const { x, y, width, height } = element.getBoundingClientRect()
+    return { x: x + width / 2, y: y + height / 2 }
+  })
+  await page.evaluate(() => {
+    document.addEventListener('pointerdown', event => {
+      if (event.isTrusted && event.pointerType === 'touch') document.documentElement.dataset.testNativeTouch = 'true'
+    })
+    document.addEventListener('mousemove', event => {
+      const capabilities = (event as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities
+      if (event.isTrusted && capabilities?.firesTouchEvents) document.documentElement.dataset.testTouchCompatibility = 'true'
+    })
+  })
+  await page.mouse.move(point.x - 4, point.y)
+  await expect(root).toHaveClass(/sitewide-cursor-active/)
+
+  const client = await context.newCDPSession(page)
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+  try {
+    await expect(root).toHaveAttribute('data-test-native-touch', 'true')
+    await expect(root).not.toHaveClass(/sitewide-cursor-active/)
+    await expect(cursor).toBeHidden()
+  } finally {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  }
+  await expect(root).toHaveAttribute('data-test-touch-compatibility', 'true')
+  await expect(root).not.toHaveClass(/sitewide-cursor-active/)
+  await expect(cursor).toBeHidden()
+  await page.mouse.move(point.x + 4, point.y)
+  await expect(cursor).toBeVisible()
+  await expect(root).toHaveClass(/sitewide-cursor-active/)
+})
+
 test('@pointer-refinement clears the pressed cursor state on release and pointer cancellation', async ({ page }) => {
   test.skip(!(await supportsCustomCursor(page)), 'custom pointer is only enabled for a fine, hovering pointer')
   await page.goto('/works/')

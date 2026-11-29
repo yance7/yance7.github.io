@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { waitForHydration } from './helpers/hydration'
+import { expectInSafeArea, expectTouchTarget, setSafeInsets } from './helpers/safe-area'
 
 test.describe.configure({ retries: 0 })
 
@@ -583,6 +584,115 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 740, height: 390 }
     await expect(trigger).toBeFocused()
   })
 }
+
+test.describe('notched touch viewports', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  for (const sample of [
+    { width: 390, height: 844, insets: { top: 43, right: 0, bottom: 28, left: 0 } },
+    { width: 760, height: 390, insets: { top: 0, right: 35, bottom: 21, left: 39 } },
+    { width: 844, height: 390, insets: { top: 0, right: 35, bottom: 21, left: 39 } }
+  ]) {
+    test(`header and touch controls clear the safe area at ${sample.width}×${sample.height}`, async ({ page, browserName }) => {
+      test.skip(browserName !== 'chromium', 'Uses Chromium safe area emulation')
+      const { width, height, insets } = sample
+      await page.setViewportSize({ width, height })
+      await setSafeInsets(page, insets)
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.goto('/en/research/')
+      await waitForReady(page)
+      await waitForHydration(page)
+
+      const header = page.locator('.site-nav')
+      const controls = header.locator('.site-nav-controls')
+      const theme = controls.locator('.theme-orbit')
+      const locale = controls.locator(width <= 820 ? '.locale-switcher-mobile summary' : '.locale-switcher-desktop a')
+      const targets = [theme, ...await locale.all(), ...await controls.getByRole('button', { name: 'Open navigation' }).all()]
+
+      await expect(header).toHaveAttribute('data-header-state', 'resting')
+      for (const target of targets) await expectInSafeArea(target, insets)
+      await scrollHeader(page, 260)
+      await expect(header).toHaveAttribute('data-header-state', 'floating')
+      await expectInSafeArea(header.locator('.site-nav-surface'), insets)
+      for (const target of targets) {
+        await expectInSafeArea(target, insets)
+        await expectTouchTarget(target)
+      }
+
+      const documentElement = page.locator('html')
+      const originalTheme = await documentElement.getAttribute('data-theme')
+      await theme.tap()
+      await expect(documentElement).toHaveAttribute('data-theme', originalTheme === 'dark' ? 'light' : 'dark')
+
+      if (width <= 820) {
+        await locale.tap()
+        const options = controls.locator('.locale-switcher-mobile').getByRole('link')
+        await expect(options).toHaveCount(3)
+        for (const option of await options.all()) {
+          await expectInSafeArea(option, insets)
+          await expectTouchTarget(option)
+        }
+      }
+    })
+  }
+
+  test('short notched drawer keeps its close and last item safe with short stagger', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'Uses Chromium safe area emulation')
+    const insets = { top: 0, right: 35, bottom: 21, left: 39 }
+    await page.setViewportSize({ width: 760, height: 390 })
+    await setSafeInsets(page, insets)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.goto('/en/research/')
+    await waitForHydration(page)
+
+    const trigger = page.getByRole('button', { name: 'Open navigation' })
+    await trigger.tap()
+    const dialog = page.getByRole('dialog', { name: 'Mobile navigation' })
+    const close = dialog.getByRole('button', { name: 'Close navigation' })
+    const navigation = dialog.getByRole('navigation', { name: 'Mobile navigation' })
+    const last = navigation.getByRole('link').last()
+    const lastLabel = last.locator('.mm-label')
+
+    await expect(close).toBeFocused()
+    await expect(lastLabel).toHaveCSS('animation-delay', '0.24s')
+    await page.keyboard.press('Shift+Tab')
+    await expect(last).toBeFocused()
+    await expect(last).toHaveCSS('transform', 'none')
+    await expect(lastLabel).toHaveCSS('animation-name', 'none')
+    await expect(lastLabel).toHaveCSS('transform', 'none')
+    await expect(last).toBeInViewport({ ratio: .99 })
+    await expect(last).toHaveCSS('outline-offset', '-2px')
+    await expectInSafeArea(last, insets)
+    await expectInSafeArea(close, insets)
+    await expectTouchTarget(close)
+    await expect.poll(() => navigation.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+
+    await close.tap()
+    await expect(dialog).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+  })
+
+  test('drawer returns focus to the visible rail when rotation crosses the header breakpoint', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/en/research/')
+    await waitForHydration(page)
+    const trigger = page.getByRole('button', { name: 'Open navigation' })
+    const shell = page.locator('.site-shell')
+    const dialog = page.getByRole('dialog', { name: 'Mobile navigation' })
+    const close = dialog.getByRole('button', { name: 'Close navigation' })
+    await expectTouchTarget(trigger)
+    await trigger.tap()
+    await expect(close).toBeFocused()
+    await expectTouchTarget(close)
+
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(dialog).toHaveCount(0)
+    await expect(shell).not.toHaveAttribute('inert')
+    await expect(shell.locator('.nav-rail').getByRole('link', { name: 'Research' })).toBeFocused()
+    await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden')
+  })
+})
 
 test('mobile theme press survives prerendered header takeover', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 664 })

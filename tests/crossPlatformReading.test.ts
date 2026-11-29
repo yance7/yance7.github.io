@@ -25,20 +25,13 @@ describe('cross-platform reading fallbacks', () => {
       'min-height: clamp(560px, calc(100vh - 88px), 820px);',
       'min-height: clamp(560px, calc(100svh - 88px), 820px);'
     )
-    expectFallbackBeforeEnhanced(
-      components,
-      '--lb-stage-max: calc(100vh - var(--lb-meta-reserve) - 88px);',
-      '--lb-stage-max: calc(100dvh - var(--lb-meta-reserve) - 88px);'
-    )
+    expect(components).toContain('--lb-stage-top: max(var(--lb-stage-block), env(safe-area-inset-top, 0px));')
+    expect(components).toContain('--lb-stage-bottom: max(var(--lb-stage-block), env(safe-area-inset-bottom, 0px));')
+    expect(components).toContain('--lb-stage-max: calc(100dvh - var(--lb-meta-reserve) - var(--lb-stage-top) - var(--lb-stage-bottom));')
     expectFallbackBeforeEnhanced(
       components,
       'max-height: min(100%, 82vh);',
       'max-height: min(100%, 82vh, calc(100dvh - var(--lb-meta-reserve) - 72px), var(--lb-stage-max));'
-    )
-    expectFallbackBeforeEnhanced(
-      responsive,
-      '--lb-stage-max: calc(100vh - var(--lb-meta-reserve) - 32px);',
-      '--lb-stage-max: calc(100dvh - var(--lb-meta-reserve) - 32px);'
     )
     expectFallbackBeforeEnhanced(
       responsive,
@@ -60,9 +53,16 @@ describe('cross-platform reading fallbacks', () => {
     expect(concertFallback).toContain('backdrop-filter: none')
   })
 
-  it('keeps the poster surface free of decorative blend effects', () => {
-    expect(concerts).not.toContain('mix-blend-mode: soft-light')
-    expect(concerts).not.toContain('.concert-poster::after')
+  it('draws the poster outline without affecting layout, input or blending', () => {
+    const outline = concerts.match(/\.concert-poster::after\s*\{([^}]+)\}/u)?.[1] ?? ''
+
+    expect(outline).toMatch(/\bposition:\s*absolute\s*;/u)
+    expect(outline).toMatch(/\binset:\s*0\s*;/u)
+    expect(outline).toMatch(/\bborder-radius:\s*inherit\s*;/u)
+    expect(outline).toMatch(/\bbox-shadow:\s*inset 0 0 0 1px var\(--media-outline\)\s*;/u)
+    expect(outline).toMatch(/\bpointer-events:\s*none\s*;/u)
+    expect(outline).not.toMatch(/\b(?:background(?:-[a-z-]+)?|(?:backdrop-)?filter)\s*:/u)
+    expect(concerts).not.toMatch(/\b(?:mix|background)-blend-mode\s*:/u)
   })
 
   it('keeps lyric hero entrances unified without per-character stagger', () => {

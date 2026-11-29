@@ -65,6 +65,22 @@ for (const locale of locales) for (const viewport of [{ width: 1440, height: 900
   })
 }
 
+test.describe('wide touch-capable home viewport', () => {
+  test.use({ hasTouch: true, viewport: { width: 1440, height: 900 } })
+
+  test('fits the 44px carousel controls in the first viewport', async ({ page, browserName, isMobile }) => {
+    test.skip(browserName !== 'chromium' || isMobile, 'Chromium desktop supports explicit touch capability emulation')
+    await page.goto('/')
+    await waitForHydration(page)
+    await expect(page.locator('.home-hero-typewriter')).toHaveAttribute('data-font-state', /^(ready|fallback)$/u)
+    expect(await page.evaluate(() => matchMedia('(any-pointer: coarse)').matches)).toBe(true)
+    const dots = page.locator('.home-hero-slideshow__dots')
+    await expect(dots.getByRole('button').first()).toHaveCSS('height', '44px')
+    await expect(dots).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => scrollY)).toBe(0)
+  })
+})
+
 test('home hero text is readable before the entry bundle loads', async ({ page }) => {
   await page.route(/\/assets\/vue\/main-[^/]+\.js$/u, (route) => route.abort())
   await page.goto('/en/', { waitUntil: 'domcontentloaded' })
@@ -85,7 +101,11 @@ test('home hero text is readable before the entry bundle loads', async ({ page }
 
 for (const fallback of [false, true]) for (const locale of locales) {
   test(`${locale.route} Home hero preserves centered vertical geometry${fallback ? ' with unavailable greeting font' : ''}`, async ({ page }) => {
-    if (fallback) await page.route('**/hero-greeting-wenkai-*.woff2', route => route.abort('failed'))
+    if (fallback) {
+      // Inspect the readable fallback geometry while the typewriter suite measures frame delivery.
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.route('**/hero-greeting-wenkai-*.woff2', route => route.abort('failed'))
+    }
     await page.setViewportSize(viewports[0])
     await page.goto(locale.route)
     // The static home shell may wait for its hero photo before Vue mounts.
@@ -102,6 +122,10 @@ for (const fallback of [false, true]) for (const locale of locales) {
 
     for (const viewport of viewports) {
       await page.setViewportSize(viewport)
+      const context = `${locale.route} at ${viewport.width}×${viewport.height}`
+      const minimumStageHeight = viewport.width > 760 ? 340 : 300
+      await expect.poll(() => page.locator('.home-hero-particles').evaluate(element => element.getBoundingClientRect().height),
+        { message: `${context} stage height` }).toBeGreaterThanOrEqual(minimumStageHeight)
 
       const semanticTitle = page.locator('h1.home-hero-title')
       await expect(semanticTitle).toHaveAccessibleName(locale.semanticTitle)
@@ -129,21 +153,16 @@ for (const fallback of [false, true]) for (const locale of locales) {
           titleOverflow: title.scrollWidth > title.clientWidth + 1,
           contentCenter,
           titleCenter: (titleBounds.left + titleBounds.right) / 2,
-          stageCenter: (stage.left + stage.right) / 2,
-          stageHeight: stage.height
+          stageCenter: (stage.left + stage.right) / 2
         }
       })
 
-      const context = `${locale.route} at ${viewport.width}×${viewport.height}`
       expect(layout.viewportWidth, `${context} viewport width`).toBe(viewport.width)
       expect(layout.viewportHeight, `${context} viewport height`).toBe(viewport.height)
       expect(layout.documentWidth, `${context} horizontal overflow`).toBeLessThanOrEqual(layout.viewportWidth)
       expect(layout.titleOverflow, `${context} title overflow`).toBe(false)
       expect(Math.abs(layout.titleCenter - layout.contentCenter), `${context} title center`).toBeLessThanOrEqual(16)
       expect(Math.abs(layout.stageCenter - layout.contentCenter), `${context} visual center`).toBeLessThanOrEqual(16)
-
-      const minimumStageHeight = viewport.width > 760 ? 340 : 300
-      expect(layout.stageHeight, `${context} stage height`).toBeGreaterThanOrEqual(minimumStageHeight)
     }
   })
 }

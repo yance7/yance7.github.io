@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { getLocalizedNavItems } from '../data/locales'
 import { buildLocalizedPageHref, useLocale } from '../i18n'
 import ThemeOrbit from './ThemeOrbit.vue'
@@ -17,12 +17,15 @@ const skipMenuLeave = ref(false)
 const menuTrigger = ref<HTMLButtonElement | null>(null)
 const menuClose = ref<HTMLButtonElement | null>(null)
 const menuOverlay = ref<HTMLElement | null>(null)
+const navigationRail = ref<HTMLElement | null>(null)
 const { headerState, sentinelRef } = useAdaptiveHeader()
+let mobileLayout: MediaQueryList | undefined
 
 function closeMenu() {
   if (!menuVisible.value) return
   // Escape can arrive while the overlay is still transparent and waiting for its first frame.
-  skipMenuLeave.value = menuOverlay.value?.classList.contains('mobile-menu-enter-from') === true
+  skipMenuLeave.value = mobileLayout?.matches === false
+    || menuOverlay.value?.classList.contains('mobile-menu-enter-from') === true
   menuVisible.value = false
 }
 
@@ -39,7 +42,28 @@ function toggleMenu() {
 function finishMenuLeave() {
   menuActive.value = false
   skipMenuLeave.value = false
+  if (mobileLayout?.matches === false) {
+    void nextTick(() => {
+      if (mobileLayout?.matches !== false) return
+      const link = navigationRail.value?.querySelector<HTMLAnchorElement>('[aria-current="page"]')
+        ?? navigationRail.value?.querySelector<HTMLAnchorElement>('a')
+      link?.focus({ preventScroll: true })
+    })
+  }
 }
+
+function handleLayoutChange(event: MediaQueryListEvent) {
+  if (!event.matches) closeMenu()
+}
+
+onMounted(() => {
+  mobileLayout = window.matchMedia('(max-width: 820px)')
+  mobileLayout.addEventListener('change', handleLayoutChange)
+})
+
+onUnmounted(() => {
+  mobileLayout?.removeEventListener('change', handleLayoutChange)
+})
 
 useModalDialog(menuActive, {
   dialogRef: menuOverlay,
@@ -60,7 +84,7 @@ useModalDialog(menuActive, {
         </a>
       </div>
 
-      <nav class="nav-rail" :class="{ open: menuVisible }" :aria-label="messages.navigation.main">
+      <nav ref="navigationRail" class="nav-rail" :class="{ open: menuVisible }" :aria-label="messages.navigation.main">
         <a
           v-for="(item, i) in navItems"
           :key="item.key"

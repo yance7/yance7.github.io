@@ -8,6 +8,7 @@ it('restores support without native notifications or drawing frames and suspends
   let forced = false
   const documentTarget = Object.assign(new EventTarget(), {
     hidden: false,
+    documentElement: { dataset: {} },
     body: { append: vi.fn() },
     createElement: () => ({ setAttribute: vi.fn(), remove: vi.fn() })
   })
@@ -63,6 +64,7 @@ it('clears an owned effect with no animation frames or native preference notific
     })
   })
   vi.stubGlobal('document', {
+    documentElement: { dataset: {} },
     addEventListener: vi.fn(), removeEventListener: vi.fn(),
     body: { append: vi.fn() },
     createElement: () => ({ setAttribute: vi.fn(), remove: vi.fn() })
@@ -101,6 +103,7 @@ it('checks active effects when media and resize notifications are both absent, t
     })
   })
   vi.stubGlobal('document', {
+    documentElement: { dataset: {} },
     addEventListener: vi.fn(), removeEventListener: vi.fn(),
     body: { append: vi.fn() },
     createElement: () => ({ setAttribute: vi.fn(), remove: vi.fn() })
@@ -135,6 +138,7 @@ it('shares one active timer without resetting allowed effects and releases the l
     matchMedia: (query: string) => Object.assign(new EventTarget(), { matches: query.includes('fine') || query.includes('hover') })
   })
   vi.stubGlobal('document', {
+    documentElement: { dataset: {} },
     addEventListener: vi.fn(), removeEventListener: vi.fn(),
     body: { append: vi.fn() }, createElement: () => ({ setAttribute: vi.fn(), remove: vi.fn() })
   })
@@ -161,6 +165,65 @@ it('shares one active timer without resetting allowed effects and releases the l
   }
 })
 
+it('shares input tracking and clears only active effects when a trusted touch takes over', () => {
+  vi.useFakeTimers()
+  const dataset: DOMStringMap = {}
+  const documentTarget = Object.assign(new EventTarget(), {
+    documentElement: { dataset },
+    body: { append: vi.fn() },
+    createElement: () => ({ setAttribute: vi.fn(), remove: vi.fn() })
+  })
+  const addListener = vi.spyOn(documentTarget, 'addEventListener')
+  vi.stubGlobal('document', documentTarget)
+  vi.stubGlobal('window', Object.assign(new EventTarget(), {
+    matchMedia: (query: string) => Object.assign(new EventTarget(), { matches: query.includes('fine') || query.includes('hover') })
+  }))
+  const activeReset = vi.fn(() => active.setActive(false))
+  const idleReset = vi.fn()
+  const active = observePointerMotion(activeReset)
+  const idle = observePointerMotion(idleReset)
+  const pointer = (type: 'pointerdown' | 'pointermove', pointerType: string, isTrusted = true) => {
+    const event = Object.assign(new Event(type), { pointerType })
+    documentTarget.dispatchEvent(Object.defineProperty(event, 'isTrusted', { value: isTrusted }))
+  }
+  try {
+    expect(addListener.mock.calls.map(([type]) => type).filter(type => type.startsWith('pointer')))
+      .toEqual(['pointerdown', 'pointermove'])
+    pointer('pointermove', 'mouse')
+    expect(dataset.pointerInput).toBe('mouse')
+    active.setActive(true)
+
+    pointer('pointerdown', 'touch', false)
+    expect(dataset.pointerInput).toBe('mouse')
+    expect(activeReset).not.toHaveBeenCalled()
+
+    pointer('pointerdown', 'touch')
+    expect(dataset.pointerInput).toBe('touch')
+    expect(activeReset).toHaveBeenCalledOnce()
+    expect(idleReset).not.toHaveBeenCalled()
+    expect(active.allowed()).toBe(true)
+
+    documentTarget.dispatchEvent(new Event('mousemove'))
+    expect(dataset.pointerInput).toBe('touch')
+    pointer('pointermove', 'mouse')
+    expect(dataset.pointerInput).toBe('mouse')
+    active.setActive(true)
+    pointer('pointermove', 'pen')
+    expect(dataset.pointerInput).toBe('pen')
+    expect(activeReset).toHaveBeenCalledTimes(2)
+
+    active.stop()
+    expect(dataset.pointerInput).toBe('pen')
+    idle.stop()
+    pointer('pointermove', 'mouse')
+    expect(dataset.pointerInput).toBeUndefined()
+  } finally {
+    active.stop()
+    idle.stop()
+    vi.useRealTimers()
+  }
+})
+
 it('shares one event-driven sentinel and releases it after the final observer stops', () => {
   const created: EventTarget[] = []
   const remove = vi.fn()
@@ -178,6 +241,7 @@ it('shares one event-driven sentinel and releases it after the final observer st
   vi.stubGlobal('window', {
     addEventListener: vi.fn(), removeEventListener: vi.fn(), matchMedia: () => media })
   vi.stubGlobal('document', {
+    documentElement: { dataset: {} },
     addEventListener: vi.fn(), removeEventListener: vi.fn(),
     body: { append },
     createElement: () => {
@@ -232,7 +296,9 @@ it('does not clear fresh input on an initial or delayed notification after motio
     })
   })
   vi.stubGlobal('document', {
-    addEventListener: vi.fn(), removeEventListener: vi.fn(), body: { append: vi.fn() }, createElement: () => sentinel })
+    documentElement: { dataset: {} },
+    addEventListener: vi.fn(), removeEventListener: vi.fn(), body: { append: vi.fn() }, createElement: () => sentinel
+  })
   const callback = vi.fn()
   const observer = observePointerMotion(callback)
   const support = vi.fn()

@@ -8,13 +8,14 @@
   position: relative;
   overflow: hidden;
   color: var(--gold);
-  border: 1px solid var(--line-faint);
+  border: 1px solid var(--line);
   border-radius: var(--radius-large);
   background: var(--surface);
+  box-shadow: var(--surface-highlight), var(--shadow-1);
   scroll-margin-top: var(--anchor-offset);
   transition:
-    transform var(--dur-base) var(--ease-apple),
-    border-color var(--dur-base);
+    transform var(--dur-fast) var(--ease-apple),
+    border-color var(--dur-fast);
 }
 .showcase.aqua { color: var(--aqua); }
 .showcase.gold { color: var(--gold); }
@@ -23,7 +24,7 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .showcase:hover {
+  :where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .showcase:hover {
     border-color: color-mix(in srgb, currentColor 62%, var(--line));
   }
 }
@@ -58,12 +59,12 @@
   color: var(--muted);
   transition: color var(--dur-fast) var(--ease-soft);
 }
-.sc-head-status > a:hover { color: currentColor; }
+:where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .sc-head-status > a:hover { color: currentColor; }
 .sc-head-status > a span {
   display: inline-block;
   transition: transform var(--dur-fast) var(--ease-out);
 }
-.sc-head-status > a:hover span,
+:where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .sc-head-status > a:hover span,
 .sc-head-status > a:focus-visible span { transform: translate(2px, -2px); }
 .sc-head-status > a:active { opacity: .72; }
 
@@ -288,24 +289,24 @@
   font-size: var(--type-meta-size);
   letter-spacing: .1em;
 }
-.sc-chapter[href]:hover,
+:where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .sc-chapter[href]:hover,
 .sc-chapter[href]:focus-visible {
   background: var(--surface);
   color: currentColor;
 }
 @media (hover: hover) and (pointer: fine) {
-  .sc-chapter[href]:hover { transform: translateY(var(--motion-control-lift)); }
+  :where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .sc-chapter[href]:hover { transform: translateY(var(--motion-control-lift)); }
 }
 .sc-chapter[href]:active { transform: translateY(1px) scale(var(--motion-press-scale)); }
 @media (hover: hover) and (pointer: fine) {
-  .sc-chapter:hover::after,
+  :where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .sc-chapter:hover::after,
   .sc-chapter:focus-within::after { transform: scaleX(1); }
 }
 .sc-chapter[href] small span {
   display: inline-block;
   transition: transform var(--dur-fast) var(--ease-out);
 }
-.sc-chapter[href]:hover small span,
+:where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .sc-chapter[href]:hover small span,
 .sc-chapter[href]:focus-visible small span {
   transform: translateX(var(--motion-icon-shift));
 }
@@ -339,7 +340,7 @@
   border-left: 1px solid var(--line);
   transition: background-color var(--dur-fast) var(--ease-soft);
 }
-.sc-sequence li:hover,
+:where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .sc-sequence li:hover,
 .sc-sequence li:focus-within { background: color-mix(in srgb, currentColor 5%, transparent); }
 .sc-sequence li b {
   color: currentColor;
@@ -398,7 +399,7 @@
   font-weight: 450;
   overflow-wrap: anywhere;
 }
-.sc-proof-links .y-archive-link:hover {
+:where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .sc-proof-links .y-archive-link:hover {
   transform: translateY(var(--motion-control-lift));
   border-color: currentColor;
   color: currentColor;
@@ -507,5 +508,6 @@
 
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .showcase.revealed:is(:hover, :focus-within):not([inert]) { translate: 0 var(--motion-lift); }
+  :where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .showcase.revealed:hover:not([inert]),
+  .showcase.revealed:focus-within:not([inert]) { translate: 0 var(--motion-lift); }
 }

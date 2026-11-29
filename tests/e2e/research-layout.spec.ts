@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { citationExpectations } from '../fixtures/research-citations'
+import { waitForHydration } from './helpers/hydration'
 
 const routes = [
   { name: 'zh-CN', path: '/research/' },
@@ -430,6 +431,55 @@ test('research citation panel stays visible under the sticky header while scroll
   await expect(trigger).toBeFocused()
 })
 
+test('research citation panel opens from its trigger edge and settles on a live reduced-motion switch', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.addInitScript(() => {
+    // Keep the real entrance in progress until the test changes the preference.
+    document.addEventListener('animationstart', event => {
+      if (event.animationName !== 'citation-appear' || !(event.target instanceof HTMLElement)) return
+      const animation = event.target.getAnimations().find(effect => (effect as CSSAnimation).animationName === event.animationName)
+      if (!animation) return
+      animation.pause()
+      animation.currentTime = 80
+    })
+  })
+  await expectResearchReady(page, '/en/research/', 390, 540)
+  await page.evaluate(() => document.fonts.ready)
+  const paper = page.locator('#corn-growth')
+  const trigger = paper.getByRole('button', { name: 'Copy citation' })
+  const formats = paper.getByRole('group', { name: 'Copy citation' })
+  await trigger.evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await expect(paper).toHaveClass(/\brevealed\b/u)
+  await expect(paper).toHaveCSS('transform', 'none')
+  await trigger.focus()
+  await trigger.evaluate(button => {
+    window.scrollBy({ top: button.getBoundingClientRect().bottom - innerHeight + 30, behavior: 'instant' })
+  })
+  await expect.poll(() => trigger.evaluate(button => Math.abs(innerHeight - button.getBoundingClientRect().bottom - 30))).toBeLessThanOrEqual(1)
+  await page.keyboard.press('Enter')
+  await expect(formats).toHaveAttribute('data-placement', 'above')
+  const motion = await formats.evaluate(element => {
+    const style = getComputedStyle(element)
+    return { name: style.animationName, duration: Number.parseFloat(style.animationDuration) * 1000,
+      origin: Number.parseFloat(style.transformOrigin.split(' ')[1]!), height: element.clientHeight }
+  })
+  expect(motion.name).not.toBe('none')
+  expect(motion.duration).toBeGreaterThanOrEqual(160)
+  expect(motion.duration).toBeLessThanOrEqual(220)
+  expect(motion.origin).toBeGreaterThanOrEqual(motion.height)
+  await page.keyboard.press('Tab')
+  const option = formats.getByRole('button', { name: 'APA 7' })
+  await expect(option).toBeFocused()
+  await expect(formats).not.toHaveCSS('transform', 'none')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(formats).toHaveCSS('animation-name', 'none')
+  await expect(formats).toHaveCSS('transform', 'none')
+  await expect(option).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(formats).toBeHidden()
+  await expect(trigger).toBeFocused()
+})
+
 test.describe('research citation touch controls', () => {
   test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
 
@@ -459,6 +509,7 @@ test.describe('research citation touch controls', () => {
 
 test('Research mobile methodology disclosure remains explicit after layout balancing', async ({ page }) => {
   await expectResearchReady(page, '/research/', 390, 844)
+  await waitForHydration(page)
 
   const toggle = page.locator('.method-toggle').first()
   const disclosureId = await toggle.getAttribute('aria-controls')
@@ -470,4 +521,5 @@ test('Research mobile methodology disclosure remains explicit after layout balan
   await toggle.click()
   await expect(details).toHaveAttribute('open', '')
   await expect(disclosure).toHaveClass(/open/)
+  await expect(disclosure).toBeVisible()
 })
