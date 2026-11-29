@@ -262,17 +262,37 @@ const prerenderedLayoutSelectors = [
   '.home-hero-copy',
   '.home-hero-visual'
 ]
-const homeLayoutSelectors = ['.home-hero-slideshow__panel', '.home-hero-particles-word text', ...prerenderedLayoutSelectors]
+const homeLayoutSelectors = ['.home-hero-slideshow__panel', '.home-hero-particles', ...prerenderedLayoutSelectors]
 
 async function homeGeometry(page: Page, selectors = homeLayoutSelectors) {
   await expect(page.locator(selectors[0]!)).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   return page.evaluate(items => items.map(selector => {
-    const item = document.querySelector(selector)
+    const item = document.querySelector<HTMLElement>(selector)
     if (!item) throw new Error(`Missing ${selector}`)
+    if (item.dataset.inkBounds) {
+      // Use the painted mask bounds once the canvas replaces the fallback SVG.
+      const canvas = item.querySelector('canvas')
+      if (!canvas?.width || !canvas.height) throw new Error('The YANCE mask is not painted')
+      const frame = canvas.getBoundingClientRect()
+      const ink = JSON.parse(item.dataset.inkBounds) as { left: number; top: number; width: number; height: number }
+      const pixelRatio = Number(item.dataset.pixelRatio)
+      const scaleX = frame.width * pixelRatio / canvas.width
+      const scaleY = frame.height * pixelRatio / canvas.height
+      const left = frame.left + ink.left * scaleX
+      const top = frame.top + ink.top * scaleY
+      return { left, top, right: left + ink.width * scaleX, bottom: top + ink.height * scaleY }
+    }
     const { left, top, right, bottom } = item.getBoundingClientRect()
     return { left, top, right, bottom }
   }), selectors)
+}
+
+async function enhancedHomeGeometry(page: Page) {
+  await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/)
+  // The canvas mask finishes loading after the page fonts and hydration settle.
+  await expect(page.locator('.home-hero-particles')).toHaveAttribute('data-particle-state', 'paused')
+  return homeGeometry(page)
 }
 
 function expectSameGeometry(
@@ -330,15 +350,13 @@ test.describe('suggestion geometry', () => {
         await quietPage.goto('/')
         await waitForHydration(quietPage)
         await expect(suggestion(quietPage)).toHaveCount(0)
-        await expect(quietPage.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/)
-        const baseline = await homeGeometry(quietPage)
+        const baseline = await enhancedHomeGeometry(quietPage)
 
         await page.goto('/')
         await waitForHydration(page)
         const prompt = suggestion(page)
         await expect(prompt).toBeVisible()
-        await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/)
-        const shown = await homeGeometry(page)
+        const shown = await enhancedHomeGeometry(page)
         expectSameGeometry(shown, baseline)
         const tip = await prompt.evaluate(element => {
           const { left, top, right, bottom } = element.getBoundingClientRect()
@@ -361,7 +379,7 @@ test.describe('suggestion geometry', () => {
 
         await prompt.getByRole('button', { name: '关闭语言建议' }).click()
         await expect(prompt).toHaveCount(0)
-        expectSameGeometry(await homeGeometry(page), baseline)
+        expectSameGeometry(await enhancedHomeGeometry(page), baseline)
       } finally {
         await quietContext.close()
       }
