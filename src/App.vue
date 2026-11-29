@@ -385,10 +385,9 @@ const isError = !page
 const meta = computed(() => getLocalizedPageMeta(locale.value, page ?? 'home'))
 
 const kicker = computed(() => (isError ? messages.value.error404.kicker : meta.value.kicker))
-const heroTitle = computed(() => (isError ? messages.value.error404.title : meta.value.heading ?? meta.value.title))
-const heroEpigraph = computed(() => (isError ? undefined : meta.value.epigraph))
+const heroTitle = computed(() => (isError ? messages.value.error404.title : meta.value.title))
 const heroCopy = computed(() => (isError ? messages.value.error404.copy : meta.value.copy))
-const heroCredit = computed(() => (isError || !page ? null : getLocalizedPageMeta(locale.value, page).credit || null))
+const heroCredit = computed(() => (isError ? null : meta.value.credit ?? null))
 
 const currentPage = props.initialPage ?? (pageLoader ? defineAsyncComponent(loadPage) : NotFoundPage)
 function handleLightbox(data: LightboxPayload) { lightbox.value = data }
@@ -424,7 +423,6 @@ function moveLightbox(step: number) {
         :error="isError"
         :kicker="kicker"
         :heading="heroTitle"
-        :epigraph="heroEpigraph"
         :copy="heroCopy"
         :credit="heroCredit"
       />

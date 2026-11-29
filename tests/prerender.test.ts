@@ -112,7 +112,7 @@ describe('build-time startup shell rendering', () => {
     })))
 
     expect(rendered).toHaveLength(6)
-    for (const { locale, result } of rendered) {
+    for (const { page, locale, result } of rendered) {
       expect(result.html).toContain('class="site-shell startup-shell"')
       expect(result.html).toContain('data-page-load-state="loading"')
       expect(result.html).toContain('class="skip-link"')
@@ -121,7 +121,11 @@ describe('build-time startup shell rendering', () => {
       expect(result.html).toContain('data-theme-copy=')
       expect(result.html).toContain(uiMessages[locale].locale.selector)
       expect(result.html).toContain('<main id="main" tabindex="-1" class="shell-fallback">')
-      expect(result.html).toContain('<h1>')
+      if (page === 'concerts') {
+        expect(result.html).toMatch(/<h1 aria-label="[^"]+ · [^"]+">[^<]+<\/h1>/u)
+      } else {
+        expect(result.html).toContain(`<h1>${uiMessages[locale].error404.title}</h1>`)
+      }
       expect(result.html).not.toContain('class="site-footer')
       expect(result.html).not.toContain('page-content-skeleton')
     }
