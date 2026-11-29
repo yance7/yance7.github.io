@@ -25,19 +25,19 @@ watch(() => props.introStartedAt, (startedAt) => {
     elapsed.value = Infinity
     return
   }
-  let start = startedAt
+  const start = startedAt
   elapsed.value = 0
   function update(now: number) {
     const { greeting, statementStartsMs, statement } = timeline.value
-    const nextElapsed = now - start
+    let nextElapsed = Math.max(0, now - start)
     const secondGlyphOffset = statement.starts[1] ?? statement.totalMs
-    // Late frames still show the complete greeting before starting the second line.
+    // Draw each line boundary once without shifting the clock after a late frame.
     if (nextElapsed >= statementStartsMs && greetingRevealed.value < greeting.graphemes.length) {
-      start = now - greeting.totalMs
+      nextElapsed = greeting.totalMs
     } else if (elapsed.value < statementStartsMs && nextElapsed >= statementStartsMs + secondGlyphOffset) {
-      start = now - statementStartsMs
+      nextElapsed = statementStartsMs
     }
-    elapsed.value = Math.max(0, now - start)
+    elapsed.value = nextElapsed
     if (finalState.value) emit('complete')
     else frame = window.requestAnimationFrame(update)
   }

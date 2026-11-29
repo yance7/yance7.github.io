@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { citationExpectations } from '../fixtures/research-citations'
+import { waitForHydration } from './helpers/hydration'
 
 const routes = [
   { name: 'zh-CN', path: '/research/' },
@@ -508,6 +509,7 @@ test.describe('research citation touch controls', () => {
 
 test('Research mobile methodology disclosure remains explicit after layout balancing', async ({ page }) => {
   await expectResearchReady(page, '/research/', 390, 844)
+  await waitForHydration(page)
 
   const toggle = page.locator('.method-toggle').first()
   const disclosureId = await toggle.getAttribute('aria-controls')
@@ -519,4 +521,5 @@ test('Research mobile methodology disclosure remains explicit after layout balan
   await toggle.click()
   await expect(details).toHaveAttribute('open', '')
   await expect(disclosure).toHaveClass(/open/)
+  await expect(disclosure).toBeVisible()
 })

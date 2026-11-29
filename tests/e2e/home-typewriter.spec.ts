@@ -66,7 +66,15 @@ for (const point of ['during the greeting', 'at the line break'] as const) {
     await page.addInitScript((point) => {
       const requestFrame = window.requestAnimationFrame.bind(window)
       let frameGap = 0
-      window.requestAnimationFrame = callback => requestFrame(time => callback(time + frameGap))
+      let previousFrameTime = 0
+      let deliveredFrames = 0
+      window.requestAnimationFrame = callback => requestFrame(time => {
+        if (frameGap && time !== previousFrameTime && document.querySelector('.home-hero-typewriter[data-final-state="false"]')) {
+          previousFrameTime = time
+          Object.assign(window, { typewriterFramesAfterGap: ++deliveredFrames })
+        }
+        callback(time + frameGap)
+      })
 
       const observer = new MutationObserver(() => {
         const text = document.querySelector<HTMLElement>('.home-hero-typewriter[data-final-state="false"]')
@@ -76,8 +84,8 @@ for (const point of ['during the greeting', 'at the line break'] as const) {
         const atBreak = greeting === total
         if (greeting === 0 || atBreak !== (point === 'at the line break')) return
 
-        // Model the frame gap recorded in mobile WebKit as the second line came due.
-        frameGap = 1350
+        // A lost frame may cross one line boundary or the whole original timeline.
+        frameGap = atBreak ? 1350 : 5000
         Object.assign(window, { typewriterFrameGap: frameGap })
         observer.disconnect()
       })
@@ -94,6 +102,10 @@ for (const point of ['during the greeting', 'at the line break'] as const) {
     expect(statementStart).toBeGreaterThan(0)
     expect(samples.slice(0, statementStart).some(sample => sample.greeting === totalGreeting)).toBe(true)
     expect(samples.some(sample => sample.statement > 0 && sample.statement < totalStatement && sample.cursorLine === 'statement')).toBe(true)
+    if (point === 'during the greeting') {
+      const frameCount = await page.evaluate(() => (window as Window & { typewriterFramesAfterGap?: number }).typewriterFramesAfterGap)
+      expect(frameCount).toBeLessThanOrEqual(4)
+    }
     await expect(page.locator('.home-hero')).toHaveAttribute('data-intro-state', 'complete')
   })
 }
