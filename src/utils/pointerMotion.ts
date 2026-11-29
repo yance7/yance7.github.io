@@ -9,6 +9,7 @@ let lastSupportAllowed: boolean | undefined
 let pageHidden = false
 let lastPointerType = ''
 const queryNames = ['(pointer: fine)', '(hover: hover)', '(prefers-reduced-motion: reduce)', '(forced-colors: active)']
+const pointerListenerOptions = { capture: true, passive: true }
 
 function pointerMotionAllowed() {
   return window.matchMedia(queryNames[0]!).matches && window.matchMedia(queryNames[1]!).matches
@@ -95,8 +96,8 @@ export function observePointerMotion(onChange: () => void, options: { notifyWhen
     document.body.append(sentinel)
     pageHidden = false
     lastSupportAllowed = allowed()
-    document.addEventListener('pointerdown', trackPointerType, { capture: true, passive: true })
-    document.addEventListener('pointermove', trackPointerType, { capture: true, passive: true })
+    document.addEventListener('pointerdown', trackPointerType, pointerListenerOptions)
+    document.addEventListener('pointermove', trackPointerType, pointerListenerOptions)
     document.addEventListener('visibilitychange', handleVisibilityChange)
     window.addEventListener('pagehide', handlePageHide)
     window.addEventListener('pageshow', handlePageShow)
@@ -129,8 +130,8 @@ export function observePointerMotion(onChange: () => void, options: { notifyWhen
         preferenceObserver = undefined
         sentinel.remove()
         sentinel = undefined
-        document.removeEventListener('pointerdown', trackPointerType, true)
-        document.removeEventListener('pointermove', trackPointerType, true)
+        document.removeEventListener('pointerdown', trackPointerType, pointerListenerOptions)
+        document.removeEventListener('pointermove', trackPointerType, pointerListenerOptions)
         document.removeEventListener('visibilitychange', handleVisibilityChange)
         window.removeEventListener('pagehide', handlePageHide)
         window.removeEventListener('pageshow', handlePageShow)
