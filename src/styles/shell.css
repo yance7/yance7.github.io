@@ -15,6 +15,12 @@
   overflow: clip;
 }
 
+/* Keep the loading archive above the footer through the first viewport. */
+body[data-page='concerts'] .site-shell:not(.startup-shell)[data-page-load-state='loading'] > main {
+  min-block-size: calc(100vh - var(--nav-shell-height) - env(safe-area-inset-top, 0px));
+  min-block-size: calc(100svh - var(--nav-shell-height) - env(safe-area-inset-top, 0px));
+}
+
 .ambient {
   position: fixed; pointer-events: none; filter: blur(1px);
   z-index: var(--z-base);

@@ -4,6 +4,7 @@ import { createSiteApp } from './createSiteApp'
 import { configurePageChunkPreload, loadPageComponent, preloadPage } from './pageLoaders'
 import { initializeLocale, resolveLocaleFromPath } from './i18n'
 import { decodeHashTarget } from './utils/navigation'
+import { isInInitialViewport } from './utils/reveal'
 import './styles.css'
 import './theme.css'
 
@@ -213,7 +214,17 @@ async function mountApp() {
     await waitForStaticPagePaint()
     const initialPage = hasPrerenderedMarkup && page ? await loadPageComponent(page) : undefined
     const app = createSiteApp(renderContext, initialPage, hasPrerenderedMarkup)
+    const focusedFooterLink = document.activeElement?.closest<HTMLAnchorElement>('.startup-shell .site-footer a')
+    const startupFooterLinks = focusedFooterLink?.closest('footer')?.querySelectorAll('a')
+    const footerLinkIndex = startupFooterLinks && focusedFooterLink
+      ? Array.from(startupFooterLinks).indexOf(focusedFooterLink)
+      : -1
+    const keepFocusInView = focusedFooterLink
+      && isInInitialViewport(focusedFooterLink.getBoundingClientRect(), window.innerHeight)
     app.mount('#app')
+    if (footerLinkIndex >= 0) {
+      document.querySelectorAll<HTMLAnchorElement>('#app .site-footer a')[footerLinkIndex]?.focus({ preventScroll: !keepFocusInView })
+    }
     await nextTick()
     document.documentElement.dataset.vueEnhanced = 'true'
     document.body.dataset.hydrated = 'true'

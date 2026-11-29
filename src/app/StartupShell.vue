@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import SiteFooter from '../components/SiteFooter.vue'
 import SiteHeader from '../components/SiteHeader.vue'
 import { buildLocalizedPageHref, useLocale } from '../i18n'
 import { getLocalizedConcerts, getLocalizedPageMeta } from '../data/locales'
@@ -55,5 +56,7 @@ const researchHref = computed(() => buildLocalizedPageHref('research', locale.va
         </nav>
       </template>
     </main>
+
+    <SiteFooter />
   </div>
 </template>

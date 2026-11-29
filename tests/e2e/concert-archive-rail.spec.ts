@@ -447,14 +447,28 @@ test('uniform cards retain complete text at 200 percent text scaling and after r
 test('uniform adjacent cards retain default motion styling after reveal', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await gotoConcerts(page)
-  const cards = page.locator('.concert-rail-card')
+  const rail = page.locator('.concert-archive-rail')
+  await expect(rail).toHaveAttribute('data-rail-ready', 'true')
+  const cards = rail.locator('.concert-rail-card')
   await cards.first().scrollIntoViewIfNeeded()
   await page.mouse.move(0, 0)
-  const visibleIndices = await cards.evaluateAll(elements => elements.flatMap((element, index) => {
-    const box = element.getBoundingClientRect()
-    return box.right > 0 && box.left < innerWidth ? [index] : []
-  }))
-  expect(visibleIndices.length).toBeGreaterThan(0)
+  const visibleIndices = await rail.evaluate(element => {
+    const railBounds = element.getBoundingClientRect()
+    const railLeft = railBounds.left + element.clientLeft
+    const railTop = railBounds.top + element.clientTop
+    const left = Math.max(0, railLeft)
+    const right = Math.min(innerWidth, railLeft + element.clientWidth)
+    const top = Math.max(0, railTop)
+    const bottom = Math.min(innerHeight, railTop + element.clientHeight)
+    return Array.from(element.querySelectorAll('.concert-rail-card')).flatMap((card, index) => {
+      const box = card.getBoundingClientRect()
+      const width = Math.min(right, box.right) - Math.max(left, box.left)
+      const height = Math.min(bottom, box.bottom) - Math.max(top, box.top)
+      // Use the reveal profile's minimum intersection within the clipped rail.
+      return width > 0 && height > 0 && width * height >= .08 * box.width * box.height ? [index] : []
+    })
+  })
+  expect(visibleIndices.length).toBeGreaterThanOrEqual(2)
   for (const index of visibleIndices) {
     await expect(cards.nth(index)).toHaveClass(/revealed/)
     await expect.poll(() => cards.nth(index).evaluate(element => getComputedStyle(element).opacity)).toBe('1')

@@ -1,10 +1,22 @@
 import { expect, test } from '@playwright/test'
 import { buildLocalizedPageHref, buildLocalizedLegacyHref, localeRegistry } from '../../src/i18n/locales'
 import type { Locale } from '../../src/i18n/types'
-import { getLocalizedSeo } from '../../src/data/seo'
-import { pageEntries } from '../../src/data/pageRegistry'
+import { uiMessages } from '../../src/i18n/messages'
+import { getLocalizedSeo, SITE_ORIGIN } from '../../src/data/seo'
+import { pageEntries, type PageKey } from '../../src/data/pageRegistry'
 
 const locales = Object.keys(localeRegistry) as Locale[]
+const sectionNames: Record<Locale, Record<PageKey, string>> = {
+  'zh-CN': { home: '首页', academics: '学业', honors: '荣誉', research: '研究', works: '作品', concerts: '演唱会', others: '其他' },
+  'zh-HK': { home: '首頁', academics: '學業', honors: '榮譽', research: '研究', works: '作品', concerts: '演唱會', others: '其他' },
+  en: { home: 'Home', academics: 'Academics', honors: 'Honors', research: 'Research', works: 'Works', concerts: 'Concerts', others: 'Others' }
+}
+
+const expectedHomeImageAlt: Record<Locale, string> = {
+  'zh-CN': 'Yance 个人档案首页卡片：研究者、构建者、音乐聆听者；在线，2026。',
+  'zh-HK': 'Yance 個人檔案首頁卡片：研究者、建構者、音樂聆聽者；線上，2026。',
+  en: 'Yance personal archive home card — researcher, builder, and music listener; online, 2026.'
+}
 
 for (const locale of locales) {
   for (const entry of pageEntries) {
@@ -13,9 +25,12 @@ for (const locale of locales) {
         if (localStorage.getItem('yance-theme') === null) localStorage.setItem('yance-theme', 'light')
       })
       const seo = getLocalizedSeo(locale, entry.key)
-      await page.goto(buildLocalizedPageHref(entry.key, locale))
+      const href = buildLocalizedPageHref(entry.key, locale)
+      const response = await page.goto(href)
 
-      await expect(page).toHaveTitle(seo.title)
+      expect(response?.status()).toBe(200)
+      await expect(page).toHaveURL(href)
+      await expect(page).toHaveTitle(`${sectionNames[locale][entry.key]} · Yance`)
       await expect(page.locator('html')).toHaveAttribute('lang', seo.htmlLang)
       await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', seo.description)
       await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', seo.ogTitle)
@@ -53,6 +68,40 @@ for (const locale of locales) {
     await expect(page.locator('nav a').first()).toHaveAttribute('href', homeHref)
   })
 
+  test(`${locale} explicit not-found HTML includes localized share metadata`, async ({ request }) => {
+    const definition = localeRegistry[locale]
+    const path = `${definition.pathPrefix}/404.html`
+    const response = await request.get(path, { maxRedirects: 0 })
+    expect(response.status()).toBe(200)
+    const html = (await response.text()).split('</head>')[0]!
+    const title = '404 · Yance'
+    const description = uiMessages[locale].error404.copy
+    const image = `${SITE_ORIGIN}/assets/images/social/og-home.png`
+    const alt = expectedHomeImageAlt[locale]
+
+    expect(html).toContain(`<html lang="${definition.htmlLang}"`)
+    expect(html).toContain(`<title>${title}</title>`)
+    expect(html).toContain('<meta name="robots" content="noindex">')
+    expect(html).not.toContain('rel="canonical"')
+    expect(html).not.toContain('hreflang=')
+    for (const [attribute, key, value] of [
+      ['name', 'description', description],
+      ['property', 'og:title', title],
+      ['property', 'og:description', description],
+      ['property', 'og:locale', definition.ogLocale],
+      ['property', 'og:url', SITE_ORIGIN + path],
+      ['property', 'og:image', image],
+      ['property', 'og:image:alt', alt],
+      ['name', 'twitter:card', 'summary_large_image'],
+      ['name', 'twitter:title', title],
+      ['name', 'twitter:description', description],
+      ['name', 'twitter:image', image],
+      ['name', 'twitter:image:alt', alt]
+    ]) {
+      expect(html, key).toContain(`<meta ${attribute}="${key}" content="${value}">`)
+    }
+  })
+
   for (const entry of pageEntries) {
     if (entry.key === 'home') continue
     test(`${locale} ${entry.key} legacy page canonicalizes without indexing`, async ({ request }) => {
@@ -66,12 +115,6 @@ for (const locale of locales) {
       expect(html).toContain('name="robots" content="noindex,follow"')
     })
   }
-}
-
-const expectedHomeImageAlt: Record<Locale, string> = {
-  'zh-CN': 'Yance 个人档案首页卡片：研究者、构建者、音乐聆听者；在线，2026。',
-  'zh-HK': 'Yance 個人檔案首頁卡片：研究者、建構者、音樂聆聽者；線上，2026。',
-  en: 'Yance personal archive home card — researcher, builder, and music listener; online, 2026.'
 }
 
 for (const locale of locales) {

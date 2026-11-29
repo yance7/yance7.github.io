@@ -1,4 +1,5 @@
 import { buildLocalizedPageHref, localeRegistry } from '../i18n/locales.ts'
+import { uiMessages } from '../i18n/messages.ts'
 import type { Locale } from '../i18n/types.ts'
 import { getLocalizedPageMeta } from './locales/index.ts'
 import { pageEntries, pageRegistry, type PageKey } from './pageRegistry.ts'
@@ -10,7 +11,7 @@ interface SeoAlternate {
   href: string
 }
 
-export interface LocalizedSeo {
+export interface LocalizedShareMetadata {
   locale: Locale
   htmlLang: string
   ogLocale: string
@@ -18,6 +19,7 @@ export interface LocalizedSeo {
   description: string
   ogTitle: string
   ogDescription: string
+  ogUrl: string
   ogImage: string
   ogImageAlt: string
   twitterCard: 'summary_large_image'
@@ -25,6 +27,9 @@ export interface LocalizedSeo {
   twitterDescription: string
   twitterImage: string
   twitterImageAlt: string
+}
+
+export interface LocalizedSeo extends LocalizedShareMetadata {
   canonical: string
   alternates: SeoAlternate[]
   jsonLdLanguage: string
@@ -48,11 +53,28 @@ export function buildLocalizedCanonicalUrl(locale: Locale, page: PageKey) {
   return `${SITE_ORIGIN}${href}`
 }
 
+function buildLocalizedShareMetadata(
+  locale: Locale,
+  fields: Pick<LocalizedShareMetadata, 'title' | 'description' | 'ogUrl' | 'ogImage' | 'ogImageAlt'>
+): LocalizedShareMetadata {
+  const { htmlLang, ogLocale } = localeRegistry[locale]
+  return {
+    ...fields,
+    locale,
+    htmlLang,
+    ogLocale,
+    ogTitle: fields.title,
+    ogDescription: fields.description,
+    twitterCard: 'summary_large_image',
+    twitterTitle: fields.title,
+    twitterDescription: fields.description,
+    twitterImage: fields.ogImage,
+    twitterImageAlt: fields.ogImageAlt
+  }
+}
+
 export function getLocalizedSeo(locale: Locale, page: PageKey): LocalizedSeo {
   const meta = getLocalizedPageMeta(locale, page)
-  const definition = localeRegistry[locale]
-  const title = meta.documentTitle
-  const description = meta.copy
   const canonical = buildLocalizedCanonicalUrl(locale, page)
   const alternates = (Object.keys(localeRegistry) as Locale[]).map((target) => ({
     hreflang: localeRegistry[target].htmlLang,
@@ -62,28 +84,29 @@ export function getLocalizedSeo(locale: Locale, page: PageKey): LocalizedSeo {
     hreflang: 'x-default',
     href: buildLocalizedCanonicalUrl('zh-CN', page)
   })
-  const ogImage = `${SITE_ORIGIN}/${pageRegistry[page].ogImage}`
-  const ogImageAlt = meta.imageAlt ?? title
-
   return {
-    locale,
-    htmlLang: definition.htmlLang,
-    ogLocale: definition.ogLocale,
-    title,
-    description,
-    ogTitle: title,
-    ogDescription: description,
-    ogImage,
-    ogImageAlt,
-    twitterCard: 'summary_large_image',
-    twitterTitle: title,
-    twitterDescription: description,
-    twitterImage: ogImage,
-    twitterImageAlt: ogImageAlt,
+    ...buildLocalizedShareMetadata(locale, {
+      title: meta.documentTitle,
+      description: meta.copy,
+      ogUrl: canonical,
+      ogImage: `${SITE_ORIGIN}/${pageRegistry[page].ogImage}`,
+      ogImageAlt: meta.imageAlt ?? meta.documentTitle
+    }),
     canonical,
     alternates,
-    jsonLdLanguage: definition.htmlLang
+    jsonLdLanguage: localeRegistry[locale].htmlLang
   }
+}
+
+export function getLocalizedNotFoundSeo(locale: Locale): LocalizedShareMetadata {
+  const { ogImage, ogImageAlt } = getLocalizedSeo(locale, 'home')
+  return buildLocalizedShareMetadata(locale, {
+    title: '404 · Yance',
+    description: uiMessages[locale].error404.copy,
+    ogUrl: `${SITE_ORIGIN}${localeRegistry[locale].pathPrefix}/404.html`,
+    ogImage,
+    ogImageAlt
+  })
 }
 
 export const localizedSitemapEntries: LocalizedSitemapEntry[] = (Object.keys(localeRegistry) as Locale[]).flatMap((locale) => (

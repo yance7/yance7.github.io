@@ -18,6 +18,7 @@ const localizedHomeHref = computed(() => buildLocalizedPageHref('home', locale.v
       <div class="foot-meta">
         <p>{{ messages.footer.archive }}</p>
         <p>{{ messages.footer.identity }}</p>
+        <p class="foot-copyright">Yance © 2026</p>
       </div>
     </div>
     <address class="foot-contacts" :aria-label="messages.footer.contactsLabel" v-reveal="{ delay: 60 }">

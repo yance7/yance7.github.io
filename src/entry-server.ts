@@ -1,5 +1,6 @@
 import { renderToString } from '@vue/server-renderer'
 import { createSSRApp } from 'vue'
+import SiteFooter from './components/SiteFooter.vue'
 import { createSiteApp } from './createSiteApp'
 import { loadPageComponent } from './pageLoaders'
 import StartupShell from './app/StartupShell.vue'
@@ -46,4 +47,11 @@ export async function renderShell(context: ShellContext) {
   app.directive('pointer-sheen', pointerSheen)
   const html = await renderToString(app)
   return { html }
+}
+
+export function renderFooter(locale: Locale) {
+  const app = createSSRApp(SiteFooter)
+  app.provide(localeStateKey, createLocaleState(locale))
+  app.directive('reveal', reveal)
+  return renderToString(app)
 }

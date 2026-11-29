@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { getLocalizedConcerts, getLocalizedNavItems, getLocalizedPageMeta } from '../src/data/locales'
 import { localeRegistry } from '../src/i18n/locales'
 import { uiMessages } from '../src/i18n/messages'
@@ -9,6 +9,7 @@ import { quoteSongTitle } from '../src/utils/typography'
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const dist = join(root, 'dist')
+const serverEntry = join(root, '.ssg-build', 'entry-server.js')
 const locales = Object.keys(localeRegistry) as Locale[]
 const fallbackNote: Record<Locale, string> = {
   'zh-CN': '以下为构建期生成的静态演出列表；海报大图与动态效果需要 JavaScript。',
@@ -82,15 +83,20 @@ function injectNoScript(path: string, content: string) {
   const html = readFileSync(path, 'utf8')
   const pattern = /<noscript\b[^>]*>[\s\S]*?<\/noscript>/i
   if (!pattern.test(html)) throw new Error(`${path} 缺少 noscript 容器`)
-  writeFileSync(path, html.replace(pattern, `<noscript>${content}</noscript>`), 'utf8')
+  writeFileSync(path, html.replace(pattern, () => `<noscript>${content}</noscript>`), 'utf8')
 }
 
 if (!existsSync(dist)) throw new Error('dist/ 不存在，请先运行构建')
+if (!existsSync(serverEntry)) throw new Error('缺少 SSG 入口，请先运行 build:ssg')
+const { renderFooter } = await import(pathToFileURL(serverEntry).href) as {
+  renderFooter: (locale: Locale) => Promise<string>
+}
 
 for (const locale of locales) {
   const prefix = localeRegistry[locale].pathPrefix.slice(1)
-  injectNoScript(join(dist, prefix, 'concerts/index.html'), renderConcerts(locale))
-  injectNoScript(join(dist, prefix, '404.html'), render404(locale))
+  const footer = await renderFooter(locale)
+  injectNoScript(join(dist, prefix, 'concerts/index.html'), `${renderConcerts(locale)}\n${footer}`)
+  injectNoScript(join(dist, prefix, '404.html'), `${render404(locale)}\n${footer}`)
 }
 
 console.log(`noscript-fallbacks: generated concerts and 404 fallbacks for ${locales.length} locales`)

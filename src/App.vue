@@ -7,6 +7,7 @@ import { useHomeScrollSnap } from './composables/useHomeScrollSnap'
 import { revealForNavigation } from './directives/reveal'
 import { decodeHashTarget } from './utils/navigation'
 import { loadPageWithDeadline } from './utils/pageLoad'
+import { isInInitialViewport } from './utils/reveal'
 import { getPageLoader } from './pageLoaders'
 
 import SiteHeader from './components/SiteHeader.vue'
@@ -53,6 +54,7 @@ let homePhotoFallbackCleanup: (() => void) | null = null
 let homeContentPaintFrame: number | undefined
 let hashScrollAttempts = 0
 let pendingHashTarget: HTMLElement | undefined
+let visibleConcertFooterLink: Element | undefined
 const hashScrollMaxAttempts = 120
 const HOME_CONTENT_FALLBACK_MS = 2_000
 
@@ -357,7 +359,14 @@ async function loadPage() {
     if (!disposed && pageLoadState.value === 'loading') showPageSkeleton.value = true
   }, 150)
   try {
-    return await loadPageWithDeadline(pageLoader, { signal: pageLoadController.signal })
+    const component = await loadPageWithDeadline(pageLoader, { signal: pageLoadController.signal })
+    if (page === 'concerts' && !disposed) {
+      const focusedLink = document.activeElement?.closest('.site-footer a')
+      if (focusedLink && isInInitialViewport(focusedLink.getBoundingClientRect(), window.innerHeight)) {
+        visibleConcertFooterLink = focusedLink
+      }
+    }
+    return component
   } catch {
     if (!disposed) {
       pageLoadState.value = 'error'
@@ -377,6 +386,10 @@ async function handlePageResolved() {
   await nextTick()
   if (disposed || pageLoadState.value !== 'loading') return
   scrollToHashTarget()
+  if (visibleConcertFooterLink && document.activeElement === visibleConcertFooterLink) {
+    visibleConcertFooterLink.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  }
+  visibleConcertFooterLink = undefined
   pageLoadState.value = 'ready'
 }
 
@@ -439,7 +452,7 @@ function moveLightbox(step: number) {
       </Suspense>
     </main>
 
-    <SiteFooter v-if="pageLoadState !== 'loading'" />
+    <SiteFooter v-if="page === 'concerts' || pageLoadState !== 'loading'" />
 
     <ImageLightbox
       v-if="lightbox"
