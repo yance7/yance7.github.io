@@ -636,7 +636,8 @@ jobs:
         run: |
           sudo apt-get install --no-install-recommends --yes pulseaudio pulseaudio-utils
           pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=playwright_firefox
+          # This virtual output uses a 50ms maximum buffer with norewinds enabled.
+          pactl load-module module-null-sink sink_name=playwright_firefox norewinds=1
           pactl set-default-sink playwright_firefox
           test "$(pactl get-default-sink)" = playwright_firefox
           pactl list short sinks
@@ -679,13 +680,14 @@ jobs:
       - name: Verify native wooden fish audio
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/wooden-fish-audio-stress
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/wooden-fish-firefox-report.json
           MOZ_LOG: 'timestamp,cubeb:4,AudioStream:4'
           DEBUG: 'pw:browser'
         shell: bash
         run: |
           mkdir -p test-results
           pactl list short sink-inputs
-          npm run test:e2e -- tests/e2e/wooden-fish.spec.ts --project=firefox-desktop-smoke --workers=2 --repeat-each=10 --retries=0 2>&1 | tee test-results/wooden-fish-firefox.log
+          npm run test:e2e -- tests/e2e/wooden-fish.spec.ts --project=firefox-desktop-smoke --workers=2 --repeat-each=10 --retries=0 --reporter=line,json 2>&1 | tee test-results/wooden-fish-firefox.log
       - *audit-evidence
 
   audit-visual:
