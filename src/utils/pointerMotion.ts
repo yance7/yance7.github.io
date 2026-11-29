@@ -7,6 +7,7 @@ let activeTimer: ReturnType<typeof setTimeout> | undefined
 let timerDelay = 0
 let lastSupportAllowed: boolean | undefined
 let pageHidden = false
+let lastPointerType = ''
 const queryNames = ['(pointer: fine)', '(hover: hover)', '(prefers-reduced-motion: reduce)', '(forced-colors: active)']
 
 function pointerMotionAllowed() {
@@ -63,6 +64,16 @@ function handlePageShow() {
   checkActiveEffects()
 }
 
+function trackPointerType(event: PointerEvent) {
+  if (!event.isTrusted || !event.pointerType || event.pointerType === lastPointerType) return
+  lastPointerType = event.pointerType
+  document.documentElement.dataset.pointerInput = lastPointerType
+  if (lastPointerType === 'mouse') return
+
+  // A touch outside the old target can leave its mouse hover and pending frame in place.
+  for (const reset of [...activeObservers.values()]) reset()
+}
+
 export function observePointerMotion(onChange: () => void, options: { notifyWhenAllowed?: boolean } = {}) {
   const queries = queryNames.map(query => window.matchMedia(query))
   // Held MQL objects supply notifications; fresh queries supply current state.
@@ -84,6 +95,8 @@ export function observePointerMotion(onChange: () => void, options: { notifyWhen
     document.body.append(sentinel)
     pageHidden = false
     lastSupportAllowed = allowed()
+    document.addEventListener('pointerdown', trackPointerType, { capture: true, passive: true })
+    document.addEventListener('pointermove', trackPointerType, { capture: true, passive: true })
     document.addEventListener('visibilitychange', handleVisibilityChange)
     window.addEventListener('pagehide', handlePageHide)
     window.addEventListener('pageshow', handlePageShow)
@@ -96,10 +109,9 @@ export function observePointerMotion(onChange: () => void, options: { notifyWhen
   let stopped = false
   return {
     allowed,
-    // Only effects that currently own visible inline state need checks. A frame
-    // can stop arriving together with native preference notifications in WebKit.
+    // Also track queued frames so an input change can cancel them before paint.
     setActive: (active: boolean) => {
-      if (stopped) return
+      if (stopped || active === activeObservers.has(notifyDisabled)) return
       if (active) activeObservers.set(notifyDisabled, onChange)
       else activeObservers.delete(notifyDisabled)
       updateActiveTimer()
@@ -117,10 +129,14 @@ export function observePointerMotion(onChange: () => void, options: { notifyWhen
         preferenceObserver = undefined
         sentinel.remove()
         sentinel = undefined
+        document.removeEventListener('pointerdown', trackPointerType, true)
+        document.removeEventListener('pointermove', trackPointerType, true)
         document.removeEventListener('visibilitychange', handleVisibilityChange)
         window.removeEventListener('pagehide', handlePageHide)
         window.removeEventListener('pageshow', handlePageShow)
         lastSupportAllowed = undefined
+        lastPointerType = ''
+        delete document.documentElement.dataset.pointerInput
         pageHidden = false
       }
     }

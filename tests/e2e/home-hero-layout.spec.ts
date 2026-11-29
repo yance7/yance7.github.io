@@ -65,6 +65,22 @@ for (const locale of locales) for (const viewport of [{ width: 1440, height: 900
   })
 }
 
+test.describe('wide touch-capable home viewport', () => {
+  test.use({ hasTouch: true, viewport: { width: 1440, height: 900 } })
+
+  test('fits the 44px carousel controls in the first viewport', async ({ page, browserName, isMobile }) => {
+    test.skip(browserName !== 'chromium' || isMobile, 'Chromium desktop supports explicit touch capability emulation')
+    await page.goto('/')
+    await waitForHydration(page)
+    await expect(page.locator('.home-hero-typewriter')).toHaveAttribute('data-font-state', /^(ready|fallback)$/u)
+    expect(await page.evaluate(() => matchMedia('(any-pointer: coarse)').matches)).toBe(true)
+    const dots = page.locator('.home-hero-slideshow__dots')
+    await expect(dots.getByRole('button').first()).toHaveCSS('height', '44px')
+    await expect(dots).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => scrollY)).toBe(0)
+  })
+})
+
 test('home hero text is readable before the entry bundle loads', async ({ page }) => {
   await page.route(/\/assets\/vue\/main-[^/]+\.js$/u, (route) => route.abort())
   await page.goto('/en/', { waitUntil: 'domcontentloaded' })

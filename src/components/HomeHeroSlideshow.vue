@@ -14,6 +14,7 @@ const props = defineProps<{
 
 const messages = computed(() => props.messages)
 const controls = ref<HTMLElement | null>(null)
+const dotStrip = ref<HTMLElement | null>(null)
 const controller = useHomeHeroSlideshow({
   slides: homeHeroSlides,
   container: toRef(props, 'container'),
@@ -46,6 +47,7 @@ const scrimStyle = computed(() => ({
 let transitionFrame = 0
 let cancelTargetReadiness: (() => void) | null = null
 let slideshowMounted = false
+let dotStripObserver: ResizeObserver | undefined
 const targetImageReadinessDeadlineMs = 10_000
 
 onMounted(() => {
@@ -65,6 +67,31 @@ function photoButtonLabel(index: number) {
   const labels = messages.value
   return labels.showPhoto(index + 1, homeHeroSlides.length, photoName(index))
 }
+
+function keepDotInView() {
+  const strip = dotStrip.value
+  if (!strip || strip.scrollWidth <= strip.clientWidth) return
+  const dot = strip.querySelector('.home-hero-slideshow__dot-button:focus-visible')
+    ?? strip.querySelector('[aria-current="true"]')
+  if (!dot) return
+  const frame = strip.getBoundingClientRect()
+  const bounds = dot.getBoundingClientRect()
+  const distance = Math.min(0, bounds.left - frame.left) || Math.max(0, bounds.right - frame.right)
+  if (distance) strip.scrollBy({ left: distance, behavior: 'instant' })
+}
+
+function restoreCurrentDot(event: FocusEvent) {
+  if (event.relatedTarget instanceof Node && dotStrip.value?.contains(event.relatedTarget)) return
+  void nextTick(keepDotInView)
+}
+
+watch(dotStrip, (strip) => {
+  dotStripObserver?.disconnect()
+  if (!strip || typeof ResizeObserver !== 'function') return
+  dotStripObserver ??= new ResizeObserver(keepDotInView)
+  dotStripObserver.observe(strip)
+}, { flush: 'post' })
+watch(controller.displayIndicatorIndex, keepDotInView, { flush: 'post' })
 
 function imageSrcset(slide: HomeHeroSlide, format: 'webp' | 'jpeg') {
   const candidates = !imagePreferencesReady.value || state.value.saveData
@@ -193,6 +220,7 @@ watch(() => [state.value.transactionId, state.value.transitioning] as const, asy
 }, { flush: 'post' })
 
 onBeforeUnmount(() => {
+  dotStripObserver?.disconnect()
   cancelTargetReadiness?.()
   if (transitionFrame) cancelAnimationFrame(transitionFrame)
 })
@@ -264,7 +292,7 @@ onBeforeUnmount(() => {
     :aria-roledescription="messages.roleDescription"
     :aria-label="messages.groupLabel"
   >
-    <div class="home-hero-slideshow__panel" data-home-hero-control>
+    <div ref="dotStrip" class="home-hero-slideshow__panel" data-home-hero-control @focusout="restoreCurrentDot">
       <div class="home-hero-slideshow__dots">
         <button
           v-for="(slide, index) in homeHeroSlides"

@@ -15,7 +15,9 @@ it('reads current preferences when an older query object retains a stale value',
     })
   })
   vi.stubGlobal('document', {
-    addEventListener: vi.fn(), removeEventListener: vi.fn(), body: { append: vi.fn() }, createElement: () => sentinel })
+    documentElement: { dataset: {} },
+    addEventListener: vi.fn(), removeEventListener: vi.fn(), body: { append: vi.fn() }, createElement: () => sentinel
+  })
   const observer = observePointerMotion(vi.fn())
   try {
     expect(observer.allowed()).toBe(true)

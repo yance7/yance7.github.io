@@ -69,6 +69,123 @@ test('@pointer-refinement magnetic buttons keep a stable hit area and bounded vi
   await expect.poll(() => visual.evaluate((element) => element.style.translate)).toBe('')
 })
 
+for (const surface of [
+  { route: 'concerts', card: '.concert-rail-card:first-child', hover: '.poster-open', title: '.concert-info h3' },
+  { route: 'works', card: '#project-fresheye', hover: 'h3', title: 'h3' },
+  { route: 'honors', card: '.honor-card:first-child', hover: 'h3', title: 'h3' }
+]) {
+  test(`@pointer-refinement clears ${surface.route} hover when touch takes over from a fine pointer`, async ({ page, context, browserName, hasTouch }) => {
+    test.skip(browserName !== 'chromium' || hasTouch, 'native mixed input requires desktop Chromium')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(`/en/${surface.route}/`)
+    await waitForHydration(page)
+    const card = page.locator(surface.card).first()
+    const target = card.locator(surface.hover).first()
+    const sheen = surface.route === 'concerts' ? card.locator('.concert-poster') : card
+    const outside = { x: 12, y: 200 }
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    await card.evaluate(element => scrollTo({ top: scrollY + element.getBoundingClientRect().top - 170, behavior: 'instant' }))
+    await expect(card).toHaveClass(/\brevealed\b/)
+    if (surface.route === 'concerts') await expect(sheen).toHaveAttribute('data-poster-state', 'ready')
+    await page.mouse.move(outside.x, outside.y)
+    expect(await card.evaluate((element, point) => {
+      const hit = document.elementFromPoint(point.x, point.y)
+      return hit && !element.contains(hit) && !hit.closest('a, button')
+    }, outside)).toBe(true)
+
+    const readStyle = () => card.evaluate(element => {
+      const style = getComputedStyle(element)
+      const poster = element.querySelector('.poster-foreground')
+      const hint = element.querySelector('.poster-hint')
+      return {
+        translation: style.translate,
+        border: style.borderTopColor,
+        background: style.backgroundColor,
+        accent: getComputedStyle(element, '::before').width,
+        posterScale: poster && getComputedStyle(poster).transform,
+        hintOpacity: hint && getComputedStyle(hint).opacity
+      }
+    })
+    const readSheen = () => sheen.evaluate(element => ['--pointer-active', '--rx', '--ry'].map(name => element.style.getPropertyValue(name)))
+    const readSheenActivation = async () => (await readSheen())[0]
+    const resting = await readStyle()
+    await target.hover({ position: { x: 24, y: 12 } })
+    await expect.poll(readSheenActivation).toBe('1')
+    if (surface.route === 'concerts') await expect.poll(async () => (await readSheen()).slice(1)).not.toEqual(['', ''])
+    await expect.poll(readStyle).not.toEqual(resting)
+
+    const client = await context.newCDPSession(page)
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [outside] })
+    try {
+      expect(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)).toBe(true)
+      await expect.poll(readSheen).toEqual(['', '', ''])
+      await expect.poll(readStyle).toEqual(resting)
+    } finally {
+      await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+
+    await target.hover({ position: { x: 36, y: 16 } })
+    await expect.poll(readSheenActivation).toBe('1')
+    await expect.poll(readStyle).not.toEqual(resting)
+    const title = await card.locator(surface.title).first().evaluate(element => {
+      const { x, y, width, height } = element.getBoundingClientRect()
+      return { x: x + width / 2, y: y + height / 2 }
+    })
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [title] })
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect.poll(readSheen).toEqual(['', '', ''])
+    await expect.poll(readStyle).toEqual(resting)
+    await target.hover({ position: { x: 32, y: 18 } })
+    await expect.poll(readSheenActivation).toBe('1')
+    await expect.poll(readStyle).not.toEqual(resting)
+  })
+}
+
+test('@pointer-refinement touch cancels a queued magnetic mouse frame', async ({ page, context, browserName, hasTouch }) => {
+  test.skip(browserName !== 'chromium' || hasTouch, 'native mixed input requires desktop Chromium')
+  await page.goto('/404.html')
+  await waitForHydration(page)
+  const button = page.locator('.y-button').first()
+  const visual = button.locator('.y-button__visual')
+  await button.evaluate(element => {
+    const globals = window as Window & { runHeldMagneticFrame?: () => void }
+    const request = window.requestAnimationFrame
+    const cancel = window.cancelAnimationFrame
+    const heldFrameId = -1
+    let armed = false
+    let held: FrameRequestCallback | undefined
+    element.addEventListener('pointermove', () => { armed = true }, { capture: true, once: true })
+    window.requestAnimationFrame = callback => {
+      if (!armed) return request.call(window, callback)
+      armed = false
+      held = callback
+      element.dataset.testFrameQueued = 'true'
+      return heldFrameId
+    }
+    window.cancelAnimationFrame = id => {
+      if (id === heldFrameId) held = undefined
+      else cancel.call(window, id)
+    }
+    globals.runHeldMagneticFrame = () => {
+      window.requestAnimationFrame = request
+      window.cancelAnimationFrame = cancel
+      held?.(performance.now())
+    }
+  })
+  await button.hover({ position: { x: 8, y: 8 } })
+  await expect(button).toHaveAttribute('data-test-frame-queued', 'true')
+  const readOffset = () => visual.evaluate(element => element.style.translate)
+  expect(await readOffset()).toBe('')
+
+  const client = await context.newCDPSession(page)
+  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 12, y: 200 }] })
+  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await page.evaluate(() => (window as Window & { runHeldMagneticFrame?: () => void }).runHeldMagneticFrame?.())
+  expect(await readOffset()).toBe('')
+  await button.hover({ position: { x: 12, y: 12 } })
+  await expect.poll(readOffset).not.toBe('')
+})
+
 test('@pointer-refinement motion directives clear immediately when runtime preferences change', async ({ page }) => {
   await page.goto('/404.html')
   test.skip(!(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)), 'fine pointer only')
@@ -668,11 +785,13 @@ test('reduced motion removes delayed mobile menu entry motion', async ({ page })
   await page.goto('/en/')
 
   await page.locator('.menu-trigger').click()
-  const delays = await page.locator('.mobile-menu a').evaluateAll((elements) => (
-    elements.map((element) => getComputedStyle(element).animationDelay)
-  ))
-
-  expect(delays.every((delay) => delay === '0s'), JSON.stringify(delays)).toBe(true)
+  const labels = page.locator('.mobile-menu a .mm-label')
+  await expect(labels.last()).toBeVisible()
+  const animations = await labels.evaluateAll(elements => elements.map(element => {
+    const { animationName, animationDelay, opacity, transform } = getComputedStyle(element)
+    return { animationName, animationDelay, opacity, transform }
+  }))
+  expect(animations).toEqual(animations.map(() => ({ animationName: 'none', animationDelay: '0s', opacity: '1', transform: 'none' })))
 })
 
 test('quick hash navigation reveals the targeted Works project', async ({ page }) => {

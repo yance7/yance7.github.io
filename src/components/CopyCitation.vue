@@ -55,6 +55,7 @@ function placeFormats() {
   const roomBelow = Math.max(0, bottomEdge - belowTop)
   const roomAbove = Math.max(0, aboveBottom - topEdge)
   const above = roomBelow < naturalHeight && roomAbove > roomBelow
+  panel.dataset.placement = above ? 'above' : 'below'
   panel.style.maxHeight = (above ? roomAbove : roomBelow) + 'px'
   panel.style.left = Math.max(left + edge, Math.min(anchor.left, left + width - panelWidth - edge)) - bounds.left + 'px'
   panel.style.top = (above ? aboveBottom - panel.offsetHeight : belowTop) - bounds.top + 'px'
@@ -62,6 +63,7 @@ function placeFormats() {
 
 function dismiss(restoreFocus: boolean) {
   open.value = false
+  if (formats.value) delete formats.value.dataset.placement
   if (restoreFocus) trigger.value?.focus({ preventScroll: true })
 }
 

@@ -547,6 +547,8 @@ test('poster retry keeps its pointer target while the rail moves during a truste
 test('poster retry keeps its pointer target during vertical document scrolling', async ({ page }, testInfo) => {
   test.skip(!['chromium', 'webkit-desktop'].includes(testInfo.project.name), 'Vertical document scroll activation is checked in desktop Chromium and WebKit')
   const scenario = await preparePosterRetry(page)
+  await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/u)
+  await page.evaluate(() => document.fonts.ready)
   await scenario.retry.scrollIntoViewIfNeeded()
   await waitForStableDocumentScroll(page)
 
@@ -554,6 +556,11 @@ test('poster retry keeps its pointer target during vertical document scrolling',
     await scenario.retry.hover()
     await page.mouse.down()
     try {
+      const press = await page.evaluate(() => {
+        const debug = (window as typeof window & { __posterRetryDebug?: { events: Array<Record<string, unknown>> } }).__posterRetryDebug
+        return debug?.events.find(event => event.phase === 'capture' && event.type === 'pointerdown')
+      })
+      expect(press).toMatchObject({ target: 'button.poster-retry', trusted: true })
       const initialScrollY = await page.evaluate(() => window.scrollY)
       await page.mouse.wheel(0, 120)
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(initialScrollY)

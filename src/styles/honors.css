@@ -11,7 +11,11 @@
   line-height: 1;
   transition: color var(--dur-fast), border-color var(--dur-fast), background-color var(--dur-fast), box-shadow var(--dur-fast), transform var(--dur-fast) var(--ease-apple);
 }
-.filter-btn:where(:not(:disabled):not([aria-disabled='true'])):hover { border-color: var(--gold); background: var(--control-hover); color: var(--ink); transform: translateY(var(--motion-control-lift)); }
+@media (hover: hover) and (pointer: fine) {
+  :where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .filter-btn:where(:not(:disabled):not([aria-disabled='true'])):hover {
+    border-color: var(--gold); background: var(--control-hover); color: var(--ink); transform: translateY(var(--motion-control-lift));
+  }
+}
 .filter-btn:where(:not(:disabled):not([aria-disabled='true'])):active { background: var(--surface-pressed); transform: translateY(1px) scale(var(--motion-press-scale)); }
 .filter-btn.active {
   background: var(--ink); border-color: var(--ink); color: var(--bg);
@@ -36,6 +40,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
   background: var(--surface);
+  box-shadow: var(--surface-highlight);
 }
 .honor-list-enter-active,
 .honor-list-leave-active {
@@ -61,9 +66,10 @@
   overflow: hidden;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
+  box-shadow: var(--surface-highlight);
   color: var(--honor-accent);
   cursor: default;
-  transition: transform var(--dur-base) var(--ease-apple), background-color var(--dur-base);
+  transition: transform var(--dur-fast) var(--ease-apple), background-color var(--dur-fast);
 }
 .honor-card:last-child { border-bottom: 0; }
 .honor-card::before {
@@ -73,13 +79,13 @@
   z-index: 1;
   width: 2px;
   background: var(--honor-accent);
-  transition: width var(--dur-base) var(--ease-apple);
+  transition: width var(--dur-fast) var(--ease-apple);
 }
 .honor-card > * { position: relative; z-index: 1; }
-.honor-card:hover {
-  background: var(--surface-hover);
+@media (hover: hover) and (pointer: fine) {
+  :where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .honor-card:hover { background: var(--surface-hover); }
+  :where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .honor-card:hover::before { width: 3px; }
 }
-.honor-card:hover::before { width: 3px; }
 .honor-card.international { --honor-accent: var(--level-platinum); }
 .honor-card.national { --honor-accent: var(--level-gold); }
 .honor-card.regional { --honor-accent: var(--level-silver); }
@@ -173,19 +179,6 @@
 }
 @media (hover: none), (pointer: coarse) {
   .filter-btn { min-height: 44px; }
-  .filter-btn:not(.active):hover:not(:focus-visible) {
-    border-color: var(--control-border); background: var(--control-bg); color: var(--dim);
-    box-shadow: var(--control-shadow); transform: none;
-  }
-  .filter-btn.active:hover:not(:focus-visible) {
-    border-color: var(--ink); background: var(--ink); color: var(--bg);
-    box-shadow: var(--control-shadow); transform: none;
-  }
-  .honor-card:hover:not(:focus-visible) {
-    background: var(--surface);
-    box-shadow: none;
-  }
-  .honor-card:hover:not(:focus-visible)::before { width: 2px; }
 }
 @media (max-width: 340px) {
   .honor-card { grid-template-columns: 36px minmax(0, 1fr); padding-inline: var(--space-4); }

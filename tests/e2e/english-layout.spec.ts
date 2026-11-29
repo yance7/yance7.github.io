@@ -93,6 +93,28 @@ const archiveHeroContracts = [
 
 const archiveHeroParts = ['.hero-kicker', 'h1.hero-title.hero-lyric', '.lyric-credit', '.hero-copy'] as const
 
+for (const route of ['/en/works/', '/en/concerts/']) {
+  test(`English long archive text remains readable through responsive breakpoints: ${route}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto(route)
+    await waitForHydration(page)
+    await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/u)
+    await page.evaluate(() => document.fonts.ready)
+    const title = page.locator('.hero-title')
+
+    const measured: number[] = []
+    for (const [width, height] of [[640, 844], [641, 844], [760, 844], [761, 844], [768, 1024], [820, 1024], [821, 1024], [834, 1194], [1023, 768], [1024, 768]] as const) {
+      await page.setViewportSize({ width, height })
+      measured.push(await title.evaluate(element => parseFloat(getComputedStyle(element).fontSize)))
+      await expectNoDocumentOverflow(page)
+      await expectEnglishTextSurfacesReadable(page)
+    }
+    for (const [left, right] of [[0, 1], [2, 3], [5, 6], [8, 9]] as const) {
+      expect(Math.abs(measured[left]! - measured[right]!)).toBeLessThanOrEqual(.5)
+    }
+  })
+}
+
 async function expectNoDocumentOverflow(page: Page) {
   const geometry = await page.evaluate(() => ({
     scrollWidth: document.documentElement.scrollWidth,

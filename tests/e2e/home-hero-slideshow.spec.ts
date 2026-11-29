@@ -1061,6 +1061,7 @@ test('places centered photo dots below the photo frame and above the video strip
       const rowTops = [...new Set(dotBounds.map((bounds) => Math.round(bounds.top * 10) / 10))].sort((a, b) => a - b)
       const visualDots = [...document.querySelectorAll<HTMLElement>('.home-hero-slideshow__dot')].map((dot) => dot.getBoundingClientRect())
       return {
+        coarse: matchMedia('(any-pointer: coarse)').matches || matchMedia('(pointer: coarse)').matches,
         viewport: window.innerWidth,
         document: document.documentElement.scrollWidth,
         stage: { left: stage.left, right: stage.right, bottom: stage.bottom, centerX: (stage.left + stage.right) / 2 },
@@ -1079,14 +1080,96 @@ test('places centered photo dots below the photo frame and above the video strip
     expect(layout.controls.top).toBeGreaterThanOrEqual(layout.stage.bottom - 1)
     expect(layout.controls.bottom).toBeLessThanOrEqual(layout.projects.top + 1)
     expect(Math.abs(layout.controls.centerX - layout.stage.centerX)).toBeLessThanOrEqual(2)
-    expect(layout.minButton).toBeGreaterThanOrEqual(24)
+    expect(layout.minButton).toBeGreaterThanOrEqual(layout.coarse ? 44 : 24)
     expect(layout.inactiveDotHeight).toBeLessThanOrEqual(5.5)
     expect(layout.activeDotWidth).toBeLessThanOrEqual(15)
     expect(layout.touchAction).toContain('pan-y')
-    expect(layout.rowCounts).toEqual(width <= 760 ? [7, 6] : [13])
+    expect(layout.rowCounts).toEqual(!layout.coarse && width <= 760 ? [7, 6] : [13])
     await expect(group.locator('.home-hero-slideshow__dot-button')).toHaveCount(13)
     await expect(group.locator('.home-hero-slideshow__play-button')).toHaveCount(0)
   }
+})
+
+test('coarse carousel dots allow horizontal touch scrolling without selecting an image', async ({ page, context, browserName, isMobile }) => {
+  test.skip(!isMobile || browserName !== 'chromium', 'Native touch movement is sent through Chromium on Android')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/en/')
+  await waitForHydration(page)
+  const group = page.getByRole('group', { name: 'Homepage photo carousel' })
+  const dots = group.getByRole('button')
+  const strip = group.locator('.home-hero-slideshow__panel')
+  await expect(dots).toHaveCount(13)
+  await expect(dots.first()).toHaveAttribute('aria-current', 'true')
+  await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/u)
+  const start = await strip.evaluate(element => {
+    const bounds = element.getBoundingClientRect()
+    return { x: Math.round(bounds.left + bounds.width * .83), y: Math.round((bounds.top + bounds.bottom) / 2) }
+  })
+  const initialY = await page.evaluate(() => scrollY)
+  const client = await context.newCDPSession(page)
+  try {
+    await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
+    for (let step = 1; step <= 12; step++) {
+      await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start.x - step * 22, y: start.y }] })
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
+    }
+    await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect.poll(() => strip.evaluate(element => element.scrollLeft)).toBeGreaterThan(180)
+    await expect(dots.last()).toBeInViewport({ ratio: 1 })
+    await expect(dots.first()).toHaveAttribute('aria-current', 'true')
+    expect(await page.evaluate(() => scrollY)).toBe(initialY)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => innerWidth))
+  } finally {
+    await client.detach()
+  }
+})
+
+test('selects the final photo by touch after scrolling the coarse carousel dots', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'The native touch projects verify the scrollable control row')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/en/')
+  await waitForHydration(page)
+  await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/u)
+  const group = page.getByRole('group', { name: 'Homepage photo carousel' })
+  const strip = group.locator('.home-hero-slideshow__panel')
+  const last = group.getByRole('button', { name: /^Show photo 13 of 13:/u })
+  await strip.evaluate(element => element.scrollTo({ left: element.scrollWidth, behavior: 'instant' }))
+  await expect(last).toBeInViewport({ ratio: 1 })
+  const initialY = await page.evaluate(() => scrollY)
+  await last.tap()
+  await expect(last).toHaveAttribute('aria-current', 'true')
+  expect(await page.evaluate(() => scrollY)).toBe(initialY)
+})
+
+test('keeps focused coarse carousel dots visible and aligns the current item when keyboard focus leaves', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'The native touch projects verify the scrollable control row')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.install()
+  const { group, media } = await openClockedHome(page, '/en/')
+  const dots = group.getByRole('button')
+  const strip = group.locator('.home-hero-slideshow__panel')
+  const last = dots.last()
+  const initialY = await page.evaluate(() => scrollY)
+
+  await dots.nth(11).focus()
+  await page.keyboard.press('Tab')
+  await expect(last).toBeFocused()
+  await expect(last).toHaveCSS('outline-style', 'solid')
+  await last.press('Enter')
+  await completeClockedTransition(page, media, '12')
+  await expect.poll(() => strip.evaluate(element => element.scrollLeft)).toBeGreaterThan(180)
+  expect(await page.evaluate(() => scrollY)).toBe(initialY)
+
+  await page.clock.fastForward(5_000)
+  await completeClockedTransition(page, media, '0')
+  await expect(last).toBeFocused()
+  await expect.poll(() => strip.evaluate(element => element.scrollLeft)).toBeGreaterThan(180)
+  expect(await page.evaluate(() => scrollY)).toBe(initialY)
+  await page.keyboard.press('Tab')
+  await expect(last).not.toBeFocused()
+  await expect.poll(() => strip.evaluate(element => element.scrollLeft)).toBeLessThanOrEqual(5)
 })
 
 test('touching slideshow controls pauses without a particle ripple', async ({ page, isMobile }) => {

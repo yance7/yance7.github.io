@@ -43,6 +43,7 @@ const pointerSheen: Directive<HTMLElement, PointerSheenOptions | undefined> = {
     const move = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse' || !motion.allowed() || element.closest(':disabled, [aria-disabled="true"], [inert]')) return leave()
       cancelAnimationFrame(frame)
+      motion.setActive(true)
       frame = requestAnimationFrame(() => {
         frame = 0
         if (!motion.allowed()) return leave()
@@ -51,7 +52,6 @@ const pointerSheen: Directive<HTMLElement, PointerSheenOptions | undefined> = {
         element.style.setProperty('--pointer-x', `${x.toFixed(1)}%`)
         element.style.setProperty('--pointer-y', `${y.toFixed(1)}%`)
         element.style.setProperty('--pointer-active', '1')
-        motion.setActive(true)
         const tiltExcluded = tiltExclude
           && event.target instanceof Element
           && event.target.closest(tiltExclude)

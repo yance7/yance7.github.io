@@ -9,8 +9,16 @@ const root = process.cwd()
 describe('media release contracts', () => {
   it('reserves a stable responsive lightbox stage', () => {
     const components = readFileSync(resolve(root, 'src/styles/components.css'), 'utf8')
-    expect(components).toMatch(/\.lb-stage\s*\{[\s\S]*position:\s*absolute;[\s\S]*inset:\s*44px\s+44px\s+calc\(var\(--lb-meta-reserve\)\s*\+\s*44px\)/)
-    expect(components).toMatch(/\.lb-stage\s+img\s*\{[\s\S]*max-height:\s*min\(100%,/)
+    const stage = components.match(/\.lb-stage\s*\{([^}]+)\}/u)?.[1] ?? ''
+    const image = components.match(/\.lb-stage\s+img\s*\{([^}]+)\}/u)?.[1] ?? ''
+    expect(stage).toContain('position: absolute;')
+    expect(stage).toContain('inset: var(--lb-stage-top)')
+    expect(stage).toContain('calc(var(--lb-meta-reserve) + var(--lb-stage-bottom))')
+    for (const side of ['left', 'right']) {
+      expect(stage).toContain(`max(var(--lb-stage-inline), env(safe-area-inset-${side}, 0px))`)
+    }
+    expect(image).toContain('max-width: min(100%,')
+    expect(image).toContain('max-height: min(100%,')
   })
 
   it('reports a clean asset metadata audit without changing files', () => {

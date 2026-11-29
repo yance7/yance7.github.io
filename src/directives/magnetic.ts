@@ -31,6 +31,7 @@ const magnetic: Directive<HTMLElement, MagneticValue> = {
     const move = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse' || !motion.allowed() || disabled()) return reset()
       cancelAnimationFrame(frame)
+      motion.setActive(true)
       frame = requestAnimationFrame(() => {
         frame = 0
         if (!motion.allowed() || disabled()) return reset()
@@ -41,7 +42,6 @@ const magnetic: Directive<HTMLElement, MagneticValue> = {
         const limit = Math.max(1, Math.hypot(x, y))
         visual.style.willChange = 'translate'
         visual.style.translate = `${(x / limit * strength).toFixed(2)}px ${(y / limit * strength).toFixed(2)}px`
-        motion.setActive(true)
       })
     }
 

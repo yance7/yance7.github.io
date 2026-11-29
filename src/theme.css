@@ -165,6 +165,8 @@ html:lang(zh-HK) {
   --surface-tint: rgba(255, 255, 255, .72);
   --surface-raised: rgba(255, 255, 255, .92);
   --surface-pressed: #E8EFEC;
+  --surface-highlight: inset 0 1px 0 rgb(255 255 255 / .62);
+  --media-outline: rgb(27 37 35 / .28);
   --accent-wash: rgba(165, 104, 30, .08);
 
   /* 文字 */
@@ -288,6 +290,8 @@ html:lang(zh-HK) {
   --surface-tint: rgba(17, 27, 33, .58);
   --surface-raised: rgba(24, 35, 42, .82);
   --surface-pressed: rgba(109, 222, 208, .11);
+  --surface-highlight: inset 0 1px 0 rgb(243 240 233 / .075);
+  --media-outline: rgb(243 240 233 / .25);
   --accent-wash: rgba(232, 185, 98, .08);
 
   /* 文字 */

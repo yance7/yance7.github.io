@@ -27,13 +27,11 @@
     --nav-shell-height: var(--nav-shell-height-mobile);
     --nav-floating-bottom: 4px;
     --nav-floating-inline: 12px;
+    --nav-floating-padding: 12px;
   }
   .site-nav-surface {
     gap: var(--space-3);
-    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
-  }
-  .site-nav[data-header-state='floating'] .site-nav-surface {
-    padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right));
+    padding-inline: max(12px, env(safe-area-inset-left, 0px)) max(12px, env(safe-area-inset-right, 0px));
   }
   .locale-switcher-desktop { display: none; }
   .locale-switcher-mobile { position: relative; display: block; }
@@ -77,8 +75,6 @@
 
 @media (max-width: 640px) {
   .hero-title { font-size: 3rem; }
-  .hero-title.hero-lyric:not(.hero-works-title) { font-size: clamp(1.6rem, 8vw, 2.1rem); }
-  .hero-title.hero-lyric:lang(en) { font-size: clamp(1.7rem, 7.6vw, 2.5rem); }
   .hero-line { width: 100%; }
   .metric-strip, .metric-strip.large { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric-strip.large .metric-card { padding-inline: var(--space-4); }
@@ -91,26 +87,23 @@
   .lightbox { padding: var(--space-4) var(--space-3); gap: var(--space-2); }
   .lightbox {
     --lb-meta-reserve: 118px;
-    --lb-stage-max: calc(100vh - var(--lb-meta-reserve) - 32px);
-    --lb-stage-max: calc(100dvh - var(--lb-meta-reserve) - 32px);
+    --lb-stage-block: var(--space-4);
+    --lb-stage-inline: var(--space-3);
+    --lb-close-top: 14px;
+    --lb-close-right: 14px;
+    --lb-nav-inline: var(--space-3);
   }
   .lightbox img {
-    max-width: 82vw;
+    max-width: min(100%, 82vw);
     max-height: min(100%, 76vh);
     max-height: min(100%, 76vh, calc(100dvh - var(--lb-meta-reserve) - 72px), var(--lb-stage-max));
   }
-  .lb-stage {
-    inset: var(--space-4) var(--space-3) calc(var(--lb-meta-reserve) + var(--space-4));
-  }
   .lb-nav, .lb-close { width: 44px; height: 44px; min-height: 44px; font-size: 15px; }
   .lb-nav { margin-top: -22px; }
-  .lb-prev { left: var(--space-3); }
-  .lb-next { right: var(--space-3); }
-  .lb-close { top: 14px; right: 14px; }
   .lb-meta {
-    left: max(16px, env(safe-area-inset-left));
-    right: max(16px, env(safe-area-inset-right));
-    bottom: max(14px, env(safe-area-inset-bottom));
+    left: max(16px, env(safe-area-inset-left, 0px));
+    right: max(16px, env(safe-area-inset-right, 0px));
+    bottom: max(14px, env(safe-area-inset-bottom, 0px));
   }
   .lb-meta-copy strong { font-size: 1rem; }
 }
@@ -134,7 +127,17 @@
 }
 
 /* Shared controls keep comfortable touch targets without owning page content. */
-@media (pointer: coarse) {
+@media (any-pointer: coarse) {
+  .locale-switcher-desktop { min-width: 144px; }
+  .locale-switcher-desktop a { min-width: 44px; min-height: 44px; }
+  :is(.locale-switcher-mobile summary, .theme-orbit, .menu-trigger, .mobile-menu-close) { position: relative; }
+  /* Keep the rounded controls touchable throughout their border boxes. */
+  :is(.locale-switcher-desktop a, .locale-switcher-mobile summary, .theme-orbit,
+      .menu-trigger, .mobile-menu-close, .lb-nav, .lb-close)::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+  }
   .theme-orbit,
   .menu-trigger,
   .mobile-menu-close,

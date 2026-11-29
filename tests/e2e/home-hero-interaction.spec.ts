@@ -1164,13 +1164,21 @@ test('@particle-v2 preserves a disturbance across the intro deadline', async ({ 
     element.dispatchEvent(new PointerEvent('pointerleave', { pointerId: 1, pointerType: 'mouse' }))
     return frame
   })
-  // MiMo blends once per render. Confirm recovery in a real post-release draw,
-  // including when sparse callbacks still settle the glyph in fewer frames.
-  await expect.poll(() => stage.evaluate((element, previousFrame) => (
-    Number(element.getAttribute('data-frame-count')) > previousFrame
-    && element.getAttribute('data-particle-state') === 'settled'
-    && element.getAttribute('data-moving-particle-count') === '0'
-  ), releaseFrame)).toBe(true)
+  // Verify convergence in delivered draws even if WebKit spaces its RAFs far apart.
+  const recovery = await stage.evaluate((element, previousFrame) => new Promise<{ frames: number; moving: number; state: string | null }>(resolve => {
+    const observer = new MutationObserver(check)
+    function check() {
+      const frames = Number(element.getAttribute('data-frame-count')) - previousFrame
+      const state = element.getAttribute('data-particle-state')
+      if (frames <= 0 || (state !== 'settled' && frames < 120)) return
+      observer.disconnect()
+      resolve({ frames, moving: Number(element.getAttribute('data-moving-particle-count')), state })
+    }
+    observer.observe(element, { attributes: true, attributeFilter: ['data-frame-count', 'data-particle-state'] })
+    check()
+  }), releaseFrame)
+  expect(recovery).toMatchObject({ state: 'settled', moving: 0 })
+  expect(recovery.frames).toBeLessThanOrEqual(120)
 })
 
 test('@particle-v2 initializes after a zero-sized stage becomes visible', async ({ page }) => {
@@ -1191,28 +1199,38 @@ test('@particle-v2 initializes after a zero-sized stage becomes visible', async 
 
 test('@particle-v2 starts a full gathering after delayed display-font readiness', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 1300 })
-  await page.addInitScript(() => {
-    const load = document.fonts.load.bind(document.fonts)
-    let finish: (() => void) | undefined
-    const ready = new Promise<void>(resolve => { finish = resolve })
-    const target = window as Window & { finishHeroFont?: () => void }
-    target.finishHeroFont = finish
-    document.fonts.load = async (...args) => { await ready; return load(...args) }
+  const amiri = /\/assets\/vue\/amiri-latin-400-normal-[^/]+\.woff2$/u
+  let releaseFont!: () => void
+  const fontGate = new Promise<void>(resolve => { releaseFont = resolve })
+  await page.route(amiri, async route => {
+    await fontGate
+    await route.continue()
   })
-  await page.goto('/')
   const stage = page.locator('.home-hero-particles')
-  await expect(stage).toHaveAttribute('data-render-mode', 'initializing')
-  await expect(page.locator('.home-hero')).toHaveAttribute('data-intro-state', 'complete')
-  expect(await stage.locator('svg text').evaluate(element => {
-    const text = element as SVGTextElement
-    const ink = text.getBBox()
-    const view = text.ownerSVGElement!.viewBox.baseVal
-    return ink.x >= 0 && ink.y >= 0 && ink.x + ink.width <= view.width && ink.y + ink.height <= view.height
-  })).toBe(true)
-  await page.evaluate(() => (window as Window & { finishHeroFont?: () => void }).finishHeroFont!())
+  try {
+    await Promise.all([page.waitForRequest(amiri), page.goto('/', { waitUntil: 'domcontentloaded' })])
+    await expect(stage).toHaveAttribute('data-render-mode', 'initializing')
+    await expect(page.locator('.home-hero')).toHaveAttribute('data-intro-state', 'complete')
+    expect(await stage.locator('svg text').evaluate(element => {
+      const text = element as SVGTextElement
+      const ink = text.getBBox()
+      const view = text.ownerSVGElement!.viewBox.baseVal
+      return ink.x >= 0 && ink.y >= 0 && ink.x + ink.width <= view.width && ink.y + ink.height <= view.height
+    })).toBe(true)
+    await stage.evaluate(element => {
+      const observer = new MutationObserver(() => {
+        if (element.getAttribute('data-particle-state') !== 'gathering') return
+        element.setAttribute('data-tested-gathering-size', element.getAttribute('data-moving-particle-count') ?? '0')
+        observer.disconnect()
+      })
+      observer.observe(element, { attributes: true, attributeFilter: ['data-particle-state', 'data-moving-particle-count'] })
+    })
+  } finally {
+    releaseFont()
+  }
   await expect(stage).toHaveAttribute('data-render-mode', 'canvas')
-  await expect(stage).toHaveAttribute('data-particle-state', 'gathering')
-  const initialMovingCount = Number(await stage.getAttribute('data-moving-particle-count'))
+  await expect(stage).toHaveAttribute('data-tested-gathering-size', /^\d+$/u)
+  const initialMovingCount = Number(await stage.getAttribute('data-tested-gathering-size'))
   expect(initialMovingCount).toBeGreaterThan(100)
   // This case covers completion of the time-based gather. Other cases verify
   // final per-frame convergence to settled, which varies with mobile refresh.
