@@ -10,14 +10,12 @@ const { messages } = useLocale()
 const statusId = useId()
 const containerRef = ref<HTMLElement | null>(null)
 const imageRef = ref<HTMLImageElement | null>(null)
-const backdropRef = ref<HTMLImageElement | null>(null)
 const openRef = ref<HTMLButtonElement | null>(null)
 const state = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 const requestId = ref(0)
 // Ignore small hand jitter; movement beyond this distance means the press became a drag.
 const pointerDragTolerance = 4
 const jpegFallback = ref(false)
-const backdropFailed = ref(false)
 const showSkeleton = ref(false)
 let observer: IntersectionObserver | undefined
 let skeletonTimer: ReturnType<typeof setTimeout> | undefined
@@ -185,15 +183,10 @@ function onImageError(event: Event) {
   failImage(image, Number(image.dataset.requestId))
 }
 
-function onBackdropError(event: Event) {
-  if (event.currentTarget === backdropRef.value) backdropFailed.value = true
-}
-
 function resetRequest() {
   requestId.value += 1
   clearTimers()
   jpegFallback.value = false
-  backdropFailed.value = false
   showSkeleton.value = false
   state.value = 'idle'
   if (nearViewport) startLoading()
@@ -257,10 +250,6 @@ onBeforeUnmount(() => {
     :aria-busy="state === 'loading'"
     v-pointer-sheen="{ tilt: 2.5 }"
   >
-    <picture v-if="!backdropFailed" :key="requestId" class="poster-backdrop-layer" aria-hidden="true">
-      <source :srcset="thumbnailUrl(poster.file)" type="image/webp">
-      <img ref="backdropRef" class="poster-backdrop" :src="thumbnailFallbackUrl(poster.file)" alt="" :width="poster.width" :height="poster.height" loading="lazy" decoding="async" @error="onBackdropError">
-    </picture>
     <button ref="openRef" class="poster-open" type="button" :aria-label="openLabel" :aria-describedby="state === 'loading' || state === 'error' ? statusId : undefined" @click="emit('open', $event)">
       <picture :key="requestId" class="poster-foreground-layer">
         <source v-if="!jpegFallback" :srcset="thumbnailUrl(poster.file)" type="image/webp">
@@ -269,6 +258,7 @@ onBeforeUnmount(() => {
           ref="imageRef"
           :data-request-id="requestId"
           class="poster-foreground"
+          :style="{ objectPosition: poster.cropPosition }"
           :src="thumbnailFallbackUrl(poster.file)"
           :data-original-src="originalImageUrl(poster.file)"
           :alt="artist + ' ' + tour + ' ' + messages.lightbox.posterAlt"

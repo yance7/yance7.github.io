@@ -49,11 +49,6 @@ function forwardLightbox(payload: LightboxPayload) {
     </section>
 
     <section id="concert-archive" class="content concert-group">
-      <div class="group-header" v-reveal>
-        <span class="group-year">LIVE</span>
-        <p class="group-mood">{{ section.archive }}</p>
-        <span class="group-count">{{ archiveConcerts.length }} {{ section.showUnit }}</span>
-      </div>
       <ConcertArchiveRail v-if="archiveConcerts.length" :concerts="archiveConcerts" :now="concertState.now" :section="section" @open-lightbox="forwardLightbox" />
       <p v-else class="archive-empty" role="status">{{ messages.empty.concerts }}</p>
     </section>

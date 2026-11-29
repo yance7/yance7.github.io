@@ -10,6 +10,7 @@ const BODY_TEXT_SELECTOR = 'p, h1, h2, h3, h4, h5, h6, span, li, a, dt, dd, bloc
 const DISABLED_SELECTOR = ':disabled, [aria-disabled="true"]'
 const PARTICLE_SELECTOR = '.home-hero-particles, .home-hero-particles-canvas'
 const CURSOR_SELECTOR = '.sitewide-cursor'
+const OVERLAY_SCROLLBAR_EDGE = 16
 
 const cursorElement = ref<HTMLDivElement | null>(null)
 const isSupported = ref(false)
@@ -25,6 +26,7 @@ let refreshFrame = 0
 let activationVersion = 0
 let modalIsOpen = false
 let cursorListenersAttached = false
+let draggingScrollbar = false
 let targetPosition = { x: 0, y: 0 }
 let currentRingPosition = { x: 0, y: 0 }
 let lastPointerPosition = { x: 0, y: 0 }
@@ -105,6 +107,20 @@ function classifyTarget(target: Element | null): CursorContext | null {
   return 'surface'
 }
 
+function isScrollbar(x: number, y: number, target: Element | null) {
+  const root = document.documentElement
+  if (x < 0 || y < 0 || x >= root.clientWidth || y >= root.clientHeight) return true
+  if (target === root && x >= root.clientWidth - OVERLAY_SCROLLBAR_EDGE && root.scrollHeight > root.clientHeight) return true
+  if (!(target instanceof HTMLElement) || !target.matches('[data-horizontal-scroll]') || target.scrollWidth <= target.clientWidth) return false
+
+  // Classic scrollbars have a measurable gutter. Overlay scrollbars can
+  // report the scroller itself as the target in its bottom padding.
+  const bounds = target.getBoundingClientRect()
+  const contentBottom = bounds.top + target.clientTop + target.clientHeight
+  const trackTop = contentBottom < bounds.bottom - 1 ? contentBottom : bounds.bottom - OVERLAY_SCROLLBAR_EDGE
+  return y >= trackTop && y < bounds.bottom
+}
+
 function updateFromPointer(x: number, y: number, target: Element | null) {
   if (!isSupported.value) return
 
@@ -145,13 +161,24 @@ function handlePointerMove(event: PointerEvent) {
     return
   }
 
-  updateFromPointer(event.clientX, event.clientY, event.target instanceof Element ? event.target : null)
+  const target = event.target instanceof Element ? event.target : null
+  if (event.buttons === 0) draggingScrollbar = false
+  if (draggingScrollbar || isScrollbar(event.clientX, event.clientY, target)) {
+    resetCursor()
+    return
+  }
+
+  updateFromPointer(event.clientX, event.clientY, target)
 }
 
 function refreshTargetUnderStationaryPointer() {
   refreshFrame = 0
   if (!isVisible.value || !isSupported.value) return
   const target = document.elementFromPoint(lastPointerPosition.x, lastPointerPosition.y)
+  if (isScrollbar(lastPointerPosition.x, lastPointerPosition.y, target)) {
+    resetCursor()
+    return
+  }
   updateFromPointer(lastPointerPosition.x, lastPointerPosition.y, target)
 }
 
@@ -161,16 +188,25 @@ function scheduleStationaryPointerRefresh() {
 }
 
 function handlePointerDown(event: PointerEvent) {
+  draggingScrollbar = false
   if (event.pointerType !== 'mouse') {
     resetCursor()
     return
   }
 
-  updateFromPointer(event.clientX, event.clientY, event.target instanceof Element ? event.target : null)
+  const target = event.target instanceof Element ? event.target : null
+  if (isScrollbar(event.clientX, event.clientY, target)) {
+    draggingScrollbar = true
+    resetCursor()
+    return
+  }
+
+  updateFromPointer(event.clientX, event.clientY, target)
   if (isVisible.value && context.value === 'interactive') isPressed.value = true
 }
 
 function clearPressedState() {
+  draggingScrollbar = false
   isPressed.value = false
 }
 
