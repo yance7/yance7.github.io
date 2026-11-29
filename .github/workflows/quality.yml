@@ -626,6 +626,14 @@ jobs:
       - *audit-download
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium firefox
+      - name: Provide an audio output for headless Firefox
+        run: |
+          sudo apt-get install --no-install-recommends --yes pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=playwright_firefox
+          pactl set-default-sink playwright_firefox
+          test "$(pactl get-default-sink)" = playwright_firefox
+          pactl list short sinks
       - name: Firefox SEO metadata quality
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/firefox-seo-metadata
