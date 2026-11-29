@@ -670,10 +670,13 @@ test('concert resize fallback works without ResizeObserver', async ({ page }) =>
 })
 
 test('concert pointer input cancels a queued button destination', async ({ page }) => {
-  await page.goto('/concerts/')
+  await gotoConcerts(page)
   const rail = page.locator('.concert-archive-rail')
   const next = page.locator('[data-rail-direction="next"]')
-  await next.scrollIntoViewIfNeeded()
+  await expect(rail).toHaveAttribute('data-rail-ready', 'true')
+  // Keep setup scrolling on the document separate from the rail's smooth motion.
+  await page.addStyleTag({ content: 'html { scroll-behavior: auto !important; }' })
+  await next.evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }))
   await next.click({ clickCount: 3 })
   await rail.evaluate(element => {
     element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
@@ -681,6 +684,7 @@ test('concert pointer input cancels a queued button destination', async ({ page 
     element.scrollTo({ left: card.offsetLeft + card.offsetWidth / 2 - element.clientWidth / 2, behavior: 'instant' })
   })
   await expect.poll(() => centerError(rail, 6)).toBeLessThanOrEqual(2)
+  await next.click({ trial: true })
   await next.click()
   await expect.poll(() => centerError(rail, 7)).toBeLessThanOrEqual(2)
 })
