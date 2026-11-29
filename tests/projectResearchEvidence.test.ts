@@ -85,19 +85,10 @@ describe('project and research evidence', () => {
     }
   })
 
-  it('offers the multimodal material request without presenting it as a public source', () => {
-    const expectedLabels = {
-      'zh-CN': '代码未公开，可邮件索取',
-      'zh-HK': '程式碼未公開，可電郵索取',
-      en: 'Code is not public; available on request by email.'
-    }
-
+  it('keeps the multimodal methodology in every locale', () => {
     for (const locale of locales) {
       const feeding = getLocalizedResearch(locale).find(({ id }) => id === 'multimodal-feeding')
-      expect(feeding?.materialRequest).toEqual({
-        label: expectedLabels[locale],
-        href: 'mailto:yc@yance.me'
-      })
+      expect(feeding?.methodology?.method).toContain('MRS-FFIA')
       expect(feeding?.link).toBeUndefined()
       expect(feeding?.proof).toBeUndefined()
     }

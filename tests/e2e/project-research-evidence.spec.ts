@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { waitForHydration } from './helpers/hydration'
 
 const locales = [
   {
@@ -7,7 +8,7 @@ const locales = [
     works: '/works/',
     research: '/research/',
     projectTitle: 'Trusted Garden',
-    materialRequest: '代码未公开，可邮件索取',
+    removedRequestLabel: '代码未公开，可邮件索取',
     worksWorld: '3 个持续构建的小世界'
   },
   {
@@ -16,7 +17,7 @@ const locales = [
     works: '/zh-hk/works/',
     research: '/zh-hk/research/',
     projectTitle: 'Trusted Garden',
-    materialRequest: '程式碼未公開，可電郵索取',
+    removedRequestLabel: '程式碼未公開，可電郵索取',
     worksWorld: '3 個持續建構的小世界'
   },
   {
@@ -25,7 +26,7 @@ const locales = [
     works: '/en/works/',
     research: '/en/research/',
     projectTitle: 'Trusted Garden',
-    materialRequest: 'Code is not public; available on request by email.',
+    removedRequestLabel: 'Code is not public; available on request by email.',
     worksWorld: 'Three evolving project worlds'
   }
 ] as const
@@ -33,6 +34,7 @@ const locales = [
 const liveUrl = 'https://trusted-garden.yance.me/'
 const sourceUrl = 'https://github.com/yance7/trusted-garden'
 const paperUrl = 'https://www.bio-conferences.org/articles/bioconf/abs/2026/30/bioconf_icbb2026_02029/bioconf_icbb2026_02029.html'
+const contactHref = 'mailto:yc@yance.me'
 
 for (const locale of locales) {
   test(`Works presents Trusted Garden with localized, verified links: ${locale.name}`, async ({ page }) => {
@@ -78,31 +80,43 @@ for (const locale of locales) {
     await expect(page.locator(`#home-worlds .world-card[href="${locale.works}"]`)).toContainText(locale.worksWorld)
   })
 
-  test(`research evidence offers a keyboard-accessible request and the maize paper: ${locale.name}`, async ({ page }) => {
+  test(`research HTML retains evidence and contact without the code request: ${locale.name}`, async ({ request }) => {
+    const response = await request.get(locale.research)
+    expect(response.ok()).toBe(true)
+    const html = await response.text()
+    expect(html).toContain('id="multimodal-feeding"')
+    expect(html.includes(locale.removedRequestLabel), 'code-request label in the static HTML').toBe(false)
+    expect(html).toContain(`href="${paperUrl}"`)
+    expect(html).toContain(`href="${contactHref}"`)
+  })
+
+  test(`research keyboard order moves from feeding methodology to the maize paper: ${locale.name}`, async ({ page }) => {
     await page.goto(locale.research)
+    await waitForHydration(page)
     await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'ready')
 
     const feeding = page.locator('#multimodal-feeding')
-    const requestLink = feeding.locator('a[href="mailto:yc@yance.me"]')
-    await expect(requestLink).toContainText(locale.materialRequest)
-    await expect(feeding.locator('.tl-actions a')).toHaveCount(1)
-    await expect(feeding.locator('a[href=""]')).toHaveCount(0)
-    await expect(feeding.locator('.tl-proof')).toHaveCount(0)
-
-    let reachedByTab = false
-    for (let i = 0; i < 80; i += 1) {
-      await page.keyboard.press('Tab')
-      if (await requestLink.evaluate((element) => document.activeElement === element)) {
-        reachedByTab = true
-        break
-      }
-    }
-    expect(reachedByTab).toBe(true)
-
     const maize = page.locator('#corn-growth')
+    const feedingMethod = feeding.locator('.tl-method > summary')
+    const maizeMethod = maize.locator('.tl-method > summary')
+    const maizeActions = maize.locator('.tl-actions')
+    const maizeCitation = maizeActions.getByRole('button')
+    const maizePaper = maizeActions.getByRole('link')
+
+    await feedingMethod.focus()
+    await expect(feedingMethod).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(maizeMethod).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(maizeCitation).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(maizePaper).toBeFocused()
+
+    await expect(feeding).not.toContainText(locale.removedRequestLabel)
+    await expect(feeding.locator('.tl-actions')).toHaveCount(0)
+    await expect(feeding.locator('.tl-proof')).toHaveCount(0)
     await expect(maize.locator('.tl-doi')).toContainText('10.1051/bioconf/202623702029')
-    await expect(maize.locator(`.tl-actions a[href="${paperUrl}"]`)).toHaveCount(1)
-    await expect(maize.locator('.tl-actions a')).toHaveCount(1)
-    await expect(maize.locator('a[href=""]')).toHaveCount(0)
+    await expect(maizePaper).toHaveAttribute('href', paperUrl)
+    await expect(page.getByRole('contentinfo').locator(`a[href="${contactHref}"]`)).toHaveCount(1)
   })
 }

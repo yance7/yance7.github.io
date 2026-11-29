@@ -47,7 +47,7 @@ export interface HonorsLocaleCopy {
   }
 }
 
-export type ResearchCopy = Pick<ResearchItem, 'title' | 'text' | 'tag' | 'org' | 'metrics' | 'methodology' | 'proof' | 'materialRequest'>
+export type ResearchCopy = Pick<ResearchItem, 'title' | 'text' | 'tag' | 'org' | 'metrics' | 'methodology' | 'proof'>
 
 export interface ResearchLocaleCopy {
   entities: Record<string, ResearchCopy>
