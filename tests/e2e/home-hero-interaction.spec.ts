@@ -319,9 +319,10 @@ const locales = [
 ] as const
 
 async function waitForSettledHero(page: import('@playwright/test').Page) {
-  const hero = page.locator('.home-hero')
+  const greeting = page.locator('.home-hero-typewriter')
   const stage = page.locator('.home-hero-particles')
-  await expect(hero).toHaveAttribute('data-intro-state', 'complete', { timeout: 8000 })
+  await expect(greeting).toHaveAttribute('data-font-state', /^(ready|fallback)$/)
+  await expect(greeting).toHaveAttribute('data-final-state', 'true')
   await expect(stage).toHaveAttribute('data-render-mode', 'canvas')
   await expect(stage).toHaveAttribute('data-particle-state', 'settled', { timeout: 8000 })
 }
@@ -634,7 +635,7 @@ test('keeps a static YANCE mark when Canvas initialization fails', async ({ page
   await expect(stage.locator('.home-hero-particles-word')).toBeVisible()
 })
 
-test('keeps the shared sitewide cursor and clear CTA feedback', async ({ page }) => {
+test('keeps the sitewide cursor consistent between the Hero and navigation', async ({ page }) => {
   test.skip(!(await page.evaluate(() => window.matchMedia('(hover: hover) and (pointer: fine)').matches)))
   await page.goto('/')
   await waitForSettledHero(page)
@@ -713,22 +714,27 @@ test('does not show touch feedback for input outside the Hero', async ({ page })
 })
 
 for (const locale of locales) {
-  test(`${locale.route} preserves immediate semantics, keyboard access and reload intro`, async ({ page }) => {
-    await page.goto(locale.route)
+  test(`${locale.route} preserves immediate semantics and shows the full greeting on browser return`, async ({ page }) => {
+    await page.goto(locale.route, { waitUntil: 'domcontentloaded' })
     await expect(page.locator('h1.home-hero-title')).toHaveAccessibleName(locale.semanticTitle)
     const homeLink = page.getByRole('banner').getByRole('link', { name: /Yance/u })
     await homeLink.focus()
     await expect(homeLink).toBeFocused()
-    await waitForSettledHero(page)
-    await page.reload()
-    await expect(page.locator('.home-hero-typewriter')).toHaveAttribute('aria-hidden', 'true')
-    await waitForSettledHero(page)
-    await page.goto(`${locale.route}works/`)
+    const typewriter = page.locator('.home-hero-typewriter')
+    await expect(typewriter).toHaveAttribute('data-font-state', /^(ready|fallback)$/)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await expect(typewriter).toHaveAttribute('aria-hidden', 'true')
+    await expect(typewriter).toHaveAttribute('data-font-state', /^(ready|fallback)$/)
+    await expect(typewriter).toHaveAttribute('data-final-state', 'true')
+    await page.goto(`${locale.route}works/`, { waitUntil: 'domcontentloaded' })
     await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'ready')
     await expect(page.locator('.page-works')).toBeVisible()
-    await page.goBack()
+    await page.goBack({ waitUntil: 'domcontentloaded' })
     await expect(page).toHaveURL(new RegExp(`${locale.route}$`))
-    await waitForSettledHero(page)
+    await expect(typewriter).toBeVisible()
+    await expect(typewriter).toHaveAttribute('data-final-state', 'true')
+    await expect(typewriter.locator('.home-hero-typewriter-glyph:not(.is-revealed)')).toHaveCount(0)
+    await expect(typewriter.locator('.home-hero-cursor')).toHaveCount(0)
   })
 }
 

@@ -202,6 +202,7 @@ test('a late greeting response cannot reset the readable copy or block the globa
     await expect(greeting).toHaveAttribute('data-font-state', 'fallback')
     await expect(greeting).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/, { timeout: 8000 })
+    await expect(greeting).toHaveAttribute('data-final-state', 'true')
     const readTypingState = () => greeting.evaluate(element => ({
       font: getComputedStyle(element).fontFamily,
       text: element.textContent,

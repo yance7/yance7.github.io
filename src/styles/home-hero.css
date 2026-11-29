@@ -14,13 +14,12 @@
 .home-hero::after {
   content: '';
   position: absolute;
-  inset: auto 0 0;
-  height: 48%;
+  inset: 0;
   pointer-events: none;
   background: linear-gradient(
     180deg,
-    transparent 0%,
-    color-mix(in srgb, var(--bg-deep) 20%, transparent) 58%,
+    transparent 52%,
+    color-mix(in srgb, var(--bg-deep) 20%, transparent) 79.84%,
     var(--bg) 100%
   );
   z-index: -1;
@@ -113,7 +112,6 @@ html[data-locale='en'] .home-hero-typewriter-line-accent {
 .home-hero-particles {
   font-family: 'Amiri', serif;
   font-weight: 400;
-  --home-hero-ideal-frame-height: calc(clamp(340px, 36vw, 480px) + clamp(0px, 43cqw - 541.8px, 43px));
   --hero-stage-center: #87977c;
   --hero-stage-edge: #788c73;
   --hero-stage-glow: rgba(244, 244, 231, .1);
@@ -125,9 +123,7 @@ html[data-locale='en'] .home-hero-typewriter-line-accent {
   place-items: center;
   width: 100%;
   min-width: 0;
-  /* Reserve space for the greeting above the photo and the dots below it. */
-  min-height: max(340px, min(var(--home-hero-ideal-frame-height), 100vh - var(--nav-shell-height) - clamp(310px, 36vh, 325px)));
-  min-height: max(340px, min(var(--home-hero-ideal-frame-height), 100svh - var(--nav-shell-height) - clamp(310px, 36svh, 325px)));
+  min-height: var(--home-hero-frame-height);
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--line) 68%, #9caf99);
   border-radius: var(--radius-card);
@@ -236,7 +232,6 @@ html[data-theme='dark'] .home-hero-particles {
   .home-hero-kicker { margin-bottom: 20px; }
   .home-hero-typewriter { max-width: 100%; }
   html[data-locale='en'] .home-hero-typewriter { max-width: 100%; }
-  .home-hero-particles { min-height: 300px; }
 }
 
 @media (max-width: 420px) {
@@ -282,10 +277,24 @@ html[data-theme='dark'] .home-hero-particles {
 }
 
 .home-hero-visual {
+  /* Reserve the frame as soon as the wrapper arrives in streamed HTML. */
+  --home-hero-ideal-frame-height: calc(clamp(340px, 36vw, 480px) + clamp(0px, 43cqw - 541.8px, 43px));
+  --home-hero-frame-height: max(340px, min(var(--home-hero-ideal-frame-height), 100vh - var(--nav-shell-height) - clamp(310px, 36vh, 325px)));
   position: relative;
   isolation: isolate;
   width: 100%;
   min-width: 0;
+  min-height: var(--home-hero-frame-height);
+}
+
+@supports (height: 100svh) {
+  .home-hero-visual {
+    --home-hero-frame-height: max(340px, min(var(--home-hero-ideal-frame-height), 100svh - var(--nav-shell-height) - clamp(310px, 36svh, 325px)));
+  }
+}
+
+@media (max-width: 760px) {
+  .home-hero-visual { --home-hero-frame-height: 300px; }
 }
 
 .home-hero-slideshow__media {
@@ -478,7 +487,9 @@ html:not([data-vue-enhanced='true']) .home-hero-slideshow__controls { display: n
 .home-projects { margin-top: var(--home-hero-dots-band); }
 .home-projects__rail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--media-gap); }
 .home-project-video { position: relative; min-width: 0; aspect-ratio: 10 / 7; border-radius: var(--radius-card); overflow: hidden; background: #242c26; }
-.home-project-video video { display: block; width: 100%; height: 100%; object-fit: cover; }
+.home-project-video__poster,
+.home-project-video video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.home-project-video video:not([data-frame-ready]) { opacity: 0; }
 .home-project-video__caption {
   position: absolute;
   inset: auto 0 0;
