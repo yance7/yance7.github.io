@@ -163,8 +163,7 @@ async function readEnglishTextSurfaceViolations(page: Page) {
       '.concert-info h3',
       '.concert-info p',
       '.concert-venue',
-      '.foot-contact',
-      '.hero-action'
+      '.foot-contact'
     ]
 
     return selectors.flatMap((selector) => [...document.querySelectorAll<HTMLElement>(selector)]

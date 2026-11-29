@@ -15,7 +15,7 @@ const { locale, messages } = useLocale()
 const home = computed(() => getLocalizedHomeCopy(locale.value))
 const greeting = computed(() => home.value.heroGreeting)
 const statement = computed(() => home.value.heroStatement)
-const { state, animateParticles, isIntroActive, introStartedAt } = useHomeHeroIntro(greeting, statement)
+const { state, animateParticles, isIntroActive, introStartedAt, fontState } = useHomeHeroIntro(greeting, statement)
 const visual = ref<HTMLElement | null>(null)
 </script>
 
@@ -29,26 +29,12 @@ const visual = ref<HTMLElement | null>(null)
 
         <h1 id="home-hero-title" class="home-hero-title sr-only">{{ home.heroGreeting }} {{ home.heroStatement }}</h1>
 
-        <!-- The server renders the copy clipped; the client types it in without replaying the full text. -->
         <HomeHeroTypewriter
           :greeting="greeting"
           :statement="statement"
+          :intro-started-at="introStartedAt"
+          :font-state="fontState"
         />
-
-        <div class="home-hero-actions">
-          <a class="hero-action primary" href="#selected-work" v-magnetic="{ strength: 1.5 }">
-            <span class="hero-action__visual" data-magnetic-visual>
-              <span class="hero-action__label">{{ messages.actions.selectedWork }}</span>
-              <span class="hero-action__arrow" aria-hidden="true">↗</span>
-            </span>
-          </a>
-          <a class="hero-action secondary" href="#home-worlds" v-magnetic="{ strength: 1.5 }">
-            <span class="hero-action__visual" data-magnetic-visual>
-              <span class="hero-action__label">{{ messages.actions.exploreWorlds }}</span>
-              <span class="hero-action__arrow" aria-hidden="true">↓</span>
-            </span>
-          </a>
-        </div>
       </div>
 
       <div class="home-hero-media">

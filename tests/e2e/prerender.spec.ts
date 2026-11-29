@@ -418,7 +418,7 @@ test('pre-rendered home sections stay visible while the home page chunk is delay
   await expect(page.locator('#selected-work')).toBeVisible()
 })
 
-test('pre-rendered home keeps both hero lines readable through the entry delay', async ({ page }) => {
+test('a delayed homepage entry leaves the complete fallback visible without replay', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
 
   let markEntryRequested!: () => void
@@ -432,7 +432,6 @@ test('pre-rendered home keeps both hero lines readable through the entry delay',
   })
 
   const greeting = page.locator('.home-hero-typewriter')
-  const actions = page.locator('.home-hero-actions')
   let greetingCount: number | undefined
   let statementCount: number | undefined
   try {
@@ -440,16 +439,15 @@ test('pre-rendered home keeps both hero lines readable through the entry delay',
     await entryRequested
     greetingCount = await greeting.locator('.home-hero-typewriter-line-greeting .home-hero-typewriter-glyph').count()
     statementCount = await greeting.locator('.home-hero-typewriter-line-statement .home-hero-typewriter-glyph').count()
-    // First-frame readability: both lines are complete while the entry bundle is pending.
+    // Once the startup window expires, the pre-rendered copy stays complete.
     await expect(page.locator('main#main h1')).toContainText('Hi, I’m Yance')
     await expect(greeting).toBeVisible()
-    await expect(greeting).toHaveAttribute('data-final-state', 'false')
+    await expect(greeting).toHaveAttribute('data-final-state', 'true')
     await expect(greeting).toHaveAttribute('data-greeting-revealed', String(greetingCount))
     await expect(greeting).toHaveAttribute('data-statement-revealed', String(statementCount))
     await expect(greeting.locator('.home-hero-typewriter-glyph').first()).toHaveCSS('visibility', 'visible')
     await expect(greeting.locator('.home-hero-typewriter-line-statement .home-hero-typewriter-glyph').first())
       .toHaveCSS('visibility', 'visible')
-    await expect(actions).toHaveCSS('opacity', '1')
   } finally {
     releaseEntry()
   }
@@ -463,7 +461,6 @@ test('pre-rendered home keeps both hero lines readable through the entry delay',
   await expect(greeting).toHaveAttribute('data-statement-revealed', String(statementCount))
   await expect(greeting).toContainText('Hi, I’m Yance')
   await expect(greeting).toContainText('Welcome to my world')
-  await expect(actions).toHaveCSS('opacity', '1')
 })
 
 test('reduced motion reveals the finished greeting before hydration', async ({ browser }) => {
@@ -475,7 +472,7 @@ test('reduced motion reveals the finished greeting before hydration', async ({ b
   await page.goto('/en/')
   await expect(page.locator('.home-hero-typewriter-line-greeting .home-hero-typewriter-glyph').first())
     .toHaveCSS('visibility', 'visible')
-  await expect(page.locator('.home-hero-cursor')).toHaveCSS('visibility', 'visible')
+  await expect(page.locator('.home-hero-cursor')).toHaveCount(0)
   await expect(page.locator('main#main h1')).toContainText('Hi, I’m Yance')
   await context.close()
 })
@@ -508,7 +505,7 @@ for (const { prefix, key, greeting: greetingText } of [
     const greetingCount = await greeting.locator('.home-hero-typewriter-line-greeting .home-hero-typewriter-glyph').count()
     await expect(greeting).toHaveAttribute('data-greeting-revealed', String(greetingCount))
     await expect(greeting.locator('.home-hero-typewriter-glyph').first()).toHaveCSS('visibility', 'visible')
-    await expect(page.locator('html')).not.toHaveAttribute('data-hero-fallback', 'true')
+    await expect(page.locator('html')).not.toHaveAttribute('data-home-typewriter-pending', /./)
     await expect(page.locator('main#main h1')).toContainText(greetingText)
   })
 }
@@ -521,10 +518,10 @@ test('entry-script failure reveals the full home greeting instead of a blank her
   const glyph = page.locator('.home-hero-typewriter-line-greeting .home-hero-typewriter-glyph').first()
   await expect(glyph).toHaveCSS('visibility', 'visible', { timeout: 5000 })
   await expect(page.locator('.home-hero-typewriter')).toContainText('Hi, I’m Yance')
-  await expect(page.locator('.home-hero-actions a[href="#selected-work"]')).toBeVisible()
 })
 
 test('pre-rendered greeting stays visible while its font request is pending through hydration', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await deferGreetingFontFallback(page)
 
   let markEntryRequested!: () => void
@@ -596,12 +593,12 @@ for (const route of ['/', '/zh-hk/']) {
       for (const width of widths) {
         await page.setViewportSize({ width, height: 844 })
         result.push(await page.evaluate(() => {
-          const line = document.querySelector('.home-hero-typewriter-line-greeting')!
-          const actions = document.querySelector('.home-hero-actions')!
+          const greeting = document.querySelector('.home-hero-typewriter-line-greeting')!.getBoundingClientRect()
+          const statement = document.querySelector('.home-hero-typewriter-line-statement')!.getBoundingClientRect()
           return {
             width: window.innerWidth,
-            greetingHeight: line.getBoundingClientRect().height,
-            actionsTop: actions.getBoundingClientRect().top
+            greetingHeight: greeting.height,
+            statementOffset: statement.top - greeting.top
           }
         }))
       }
@@ -623,7 +620,7 @@ for (const route of ['/', '/zh-hk/']) {
         const initial = beforeFont[index]
         if (!initial) throw new Error(`Missing pre-font geometry at viewport index ${index}`)
         expect(Math.abs(measurement.greetingHeight - initial.greetingHeight)).toBeLessThanOrEqual(1)
-        expect(Math.abs(measurement.actionsTop - initial.actionsTop)).toBeLessThanOrEqual(1)
+        expect(Math.abs(measurement.statementOffset - initial.statementOffset)).toBeLessThanOrEqual(1)
       })
     } finally {
       releaseGreetingFont()

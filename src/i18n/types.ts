@@ -82,8 +82,6 @@ export interface UiMessages {
     copyFailed: string
   }
   actions: {
-    selectedWork: string
-    exploreWorlds: string
     scrollToExplore: string
     readResearch: string
     viewCaseStudy: string

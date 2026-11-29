@@ -359,11 +359,9 @@ test('home reveals remain visible after scrolling up and changing theme', async 
   ))).toBe(true)
 })
 
-test('home Hero anchors and history navigation preserve their native target', async ({ page }) => {
+test('home fragment navigation preserves its native target in browser history', async ({ page }) => {
   await openHome(page)
-  const action = page.locator('.home-hero-actions a[href="#home-worlds"]')
-  await action.focus()
-  await action.click()
+  await page.goto('/#home-worlds')
   await expect(page).toHaveURL(/#home-worlds$/)
   await expect(page.locator('#home-worlds .reveal:not(.revealed)')).toHaveCount(0)
   await expect(page.locator('html')).toHaveCSS('scroll-snap-type', 'none')

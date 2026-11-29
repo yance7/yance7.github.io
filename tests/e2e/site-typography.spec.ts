@@ -104,7 +104,6 @@ async function readFontRoles(page: Page) {
     return {
       body: getComputedStyle(document.body).fontFamily,
       homeTitle: fontFamily('.home-hero-typewriter'),
-      action: fontFamily('.home-hero-actions a'),
       navigation: fontFamily('.nav-rail .nav-label'),
       technical: fontFamily('.home-hero-kicker')
     }
@@ -203,6 +202,7 @@ test('a late greeting response cannot reset the readable copy or block the globa
     await expect(greeting).toHaveAttribute('data-font-state', 'fallback')
     await expect(greeting).toBeVisible()
     await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/, { timeout: 8000 })
+    await expect(greeting).toHaveAttribute('data-final-state', 'true')
     const readTypingState = () => greeting.evaluate(element => ({
       font: getComputedStyle(element).fontFamily,
       text: element.textContent,
@@ -359,7 +359,6 @@ for (const locale of locales) {
     }
     expect(lightHome.homeTitle).toContain('Yance Hero WenKai')
     expect(lightHome.homeTitle).toContain(locale.name === 'English' ? 'Noto Sans SC Variable' : locale.cjkSans)
-    expect(lightHome.action).toContain('Inter Variable')
     expect(lightHome.navigation).toContain('Inter Variable')
     expect(lightHome.technical).toContain('IBM Plex Mono')
 

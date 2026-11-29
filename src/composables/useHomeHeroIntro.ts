@@ -1,126 +1,88 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch, type ComputedRef } from 'vue'
-import {
-  buildHomeHeroIntroTimeline,
-  getHomeHeroIntroState,
-  shouldAnimateHomeHeroIntro,
-  type HomeHeroIntroState
-} from '../utils/homeHeroIntro'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComputedRef } from 'vue'
+import { buildHomeHeroIntroTimeline, shouldAnimateHomeHeroIntro } from '../utils/homeHeroIntro'
+import { loadHomeGreetingFont } from '../utils/homeGreetingFont'
 
-type IntroState = 'static' | HomeHeroIntroState
+type IntroState = 'static' | 'typing' | 'complete'
 
 interface NetworkInformation extends EventTarget {
   saveData?: boolean
 }
 
-function getInitialMode() {
-  if (typeof window === 'undefined') return false
-
-  try {
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const saveData = (navigator as Navigator & { connection?: NetworkInformation }).connection?.saveData === true
-    return shouldAnimateHomeHeroIntro({ reducedMotion, saveData })
-  } catch {
-    return false
-  }
-}
-
-export function useHomeHeroIntro(
-  greeting: ComputedRef<string>,
-  statement: ComputedRef<string>
-) {
-  let shouldAnimate = false
+export function useHomeHeroIntro(greeting: ComputedRef<string>, statement: ComputedRef<string>) {
   const state = ref<IntroState>('static')
+  const fontState = ref<'loading' | 'ready' | 'fallback'>('loading')
   const animateParticles = ref(false)
-  const isIntroActive = computed(() => state.value === 'typing' || state.value === 'revealing-actions')
+  const isIntroActive = computed(() => state.value === 'typing')
   const introStartedAt = ref<number | null>(null)
-  const timeline = computed(() => buildHomeHeroIntroTimeline(greeting.value, statement.value))
-  const timers = new Set<number>()
-  let motionPreference: MediaQueryList | null = null
+  let finishTimer: number | undefined
+  let motionPreference: MediaQueryList | undefined
   let connection: NetworkInformation | undefined
+  let disposed = false
 
-  function clearTimers() {
-    timers.forEach((timer) => window.clearTimeout(timer))
-    timers.clear()
-  }
-
-  function schedule(callback: () => void, delay: number) {
-    const timer = window.setTimeout(() => {
-      timers.delete(timer)
-      callback()
-    }, delay)
-    timers.add(timer)
+  function revealText() {
+    delete document.documentElement.dataset.homeTypewriterPending
   }
 
   function showFinalState() {
-    clearTimers()
+    window.clearTimeout(finishTimer)
     introStartedAt.value = null
     animateParticles.value = false
     state.value = 'static'
+    revealText()
   }
 
-  function updateIntroState() {
-    const startedAt = introStartedAt.value
-    if (startedAt === null) return
-
-    const elapsedMs = window.performance.now() - startedAt
-    const nextState = getHomeHeroIntroState(elapsedMs, timeline.value)
-    state.value = nextState
-
-    const nextDeadlineMs = nextState === 'typing'
-      ? timeline.value.typingMs
-      : nextState === 'revealing-actions'
-        ? timeline.value.completeMs
-        : null
-
-    if (nextDeadlineMs !== null) {
-      schedule(updateIntroState, Math.max(0, nextDeadlineMs - elapsedMs))
-    }
+  function permitsMotion() {
+    return shouldAnimateHomeHeroIntro({
+      reducedMotion: motionPreference?.matches ?? true,
+      saveData: connection?.saveData === true
+    })
   }
 
-  function startIntro() {
-    const startedAt = introStartedAt.value
-    if (startedAt === null) return
-
-    const elapsedMs = window.performance.now() - startedAt
-    schedule(updateIntroState, Math.max(0, timeline.value.typingMs - elapsedMs))
+  function stopForPreference() {
+    if (!permitsMotion()) showFinalState()
   }
 
-  function stopForMotionPreference() {
-    if (motionPreference?.matches) showFinalState()
-  }
-
-  function stopForDataPreference() {
-    if (connection?.saveData) showFinalState()
-  }
-
-  watch([greeting, statement], () => {
-    if (state.value !== 'static') showFinalState()
-  })
+  watch([greeting, statement], showFinalState)
 
   onMounted(() => {
-    shouldAnimate = getInitialMode()
-    if (!shouldAnimate) return
-
-    state.value = 'typing'
-    animateParticles.value = true
-    introStartedAt.value = window.performance.now()
     motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
     connection = (navigator as Navigator & { connection?: NetworkInformation }).connection
-    if (motionPreference.matches || connection?.saveData) {
-      showFinalState()
-      return
+    const root = document.documentElement
+
+    if (root.dataset.homeTypewriterPending === 'true' && permitsMotion()) {
+      // Once Vue is mounted, the font loader owns the remaining wait.
+      root.dataset.homeTypewriterPending = 'font'
+      state.value = 'typing'
+      motionPreference.addEventListener('change', stopForPreference)
+      connection?.addEventListener('change', stopForPreference)
+      window.addEventListener('pagehide', showFinalState)
     }
 
-    motionPreference.addEventListener('change', stopForMotionPreference)
-    connection?.addEventListener('change', stopForDataPreference)
-    startIntro()
+    // Choose the font before showing the first glyph so the line breaks cannot
+    // change underneath the cursor. The font loader has a bounded fallback.
+    void loadHomeGreetingFont(`${greeting.value} ${statement.value}`).then((result) => {
+      if (disposed) return
+      fontState.value = result
+      if (root.dataset.homeTypewriterPending !== 'font' || !permitsMotion() || window.scrollY !== 0) {
+        showFinalState()
+        return
+      }
+
+      introStartedAt.value = window.performance.now()
+      animateParticles.value = true
+      const { typingMs } = buildHomeHeroIntroTimeline(greeting.value, statement.value)
+      finishTimer = window.setTimeout(() => { state.value = 'complete' }, typingMs)
+      void nextTick(revealText)
+    })
   })
 
   onBeforeUnmount(() => {
-    clearTimers()
-    motionPreference?.removeEventListener('change', stopForMotionPreference)
-    connection?.removeEventListener('change', stopForDataPreference)
+    disposed = true
+    window.clearTimeout(finishTimer)
+    motionPreference?.removeEventListener('change', stopForPreference)
+    connection?.removeEventListener('change', stopForPreference)
+    window.removeEventListener('pagehide', showFinalState)
   })
 
-  return { state, animateParticles, isIntroActive, introStartedAt, timeline }
+  return { state, fontState, animateParticles, isIntroActive, introStartedAt }
 }
