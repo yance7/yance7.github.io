@@ -367,8 +367,6 @@ for (const locale of locales) {
     })
     expect(background.checked).toBeGreaterThan(background.total * .25)
     expect(background.painted).toBe(0)
-    await expect(page.locator('.home-hero-actions a[href="#selected-work"]')).toBeVisible()
-    await expect(page.locator('.home-hero-actions a[href="#home-worlds"]')).toBeVisible()
   })
 }
 
@@ -649,8 +647,8 @@ test('keeps the shared sitewide cursor and clear CTA feedback', async ({ page })
   await expect(cursor).toHaveClass(/is-visible/)
   await expect(cursor).toHaveAttribute('data-context', 'particle')
 
-  const action = page.locator('.home-hero-actions a').first()
-  await action.hover()
+  const homeLink = page.getByRole('banner').getByRole('link', { name: /Yance/u })
+  await homeLink.hover()
   await expect(cursor).toHaveAttribute('data-context', 'interactive')
   await expect.poll(() => ring.evaluate((element) => element.getBoundingClientRect().width)).toBeCloseTo(80, 1)
   await expect(cursor).toHaveCSS('pointer-events', 'none')
@@ -718,10 +716,9 @@ for (const locale of locales) {
   test(`${locale.route} preserves immediate semantics, keyboard access and reload intro`, async ({ page }) => {
     await page.goto(locale.route)
     await expect(page.locator('h1.home-hero-title')).toHaveAccessibleName(locale.semanticTitle)
-    const action = page.locator('.home-hero-actions a').first()
-    await action.focus()
-    await expect(action).toBeFocused()
-    await expect(page.locator('.home-hero-actions')).toHaveCSS('opacity', '1')
+    const homeLink = page.getByRole('banner').getByRole('link', { name: /Yance/u })
+    await homeLink.focus()
+    await expect(homeLink).toBeFocused()
     await waitForSettledHero(page)
     await page.reload()
     await expect(page.locator('.home-hero-typewriter')).toHaveAttribute('aria-hidden', 'true')

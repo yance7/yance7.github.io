@@ -104,7 +104,6 @@ async function readFontRoles(page: Page) {
     return {
       body: getComputedStyle(document.body).fontFamily,
       homeTitle: fontFamily('.home-hero-typewriter'),
-      action: fontFamily('.home-hero-actions a'),
       navigation: fontFamily('.nav-rail .nav-label'),
       technical: fontFamily('.home-hero-kicker')
     }
@@ -359,7 +358,6 @@ for (const locale of locales) {
     }
     expect(lightHome.homeTitle).toContain('Yance Hero WenKai')
     expect(lightHome.homeTitle).toContain(locale.name === 'English' ? 'Noto Sans SC Variable' : locale.cjkSans)
-    expect(lightHome.action).toContain('Inter Variable')
     expect(lightHome.navigation).toContain('Inter Variable')
     expect(lightHome.technical).toContain('IBM Plex Mono')
 

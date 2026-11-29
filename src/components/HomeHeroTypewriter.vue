@@ -1,30 +1,38 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { buildTypewriterLine } from '../utils/homeHeroIntro'
-import { loadHomeGreetingFont } from '../utils/homeGreetingFont'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { buildHomeHeroIntroTimeline, getTypewriterReveal } from '../utils/homeHeroIntro'
 
 const props = defineProps<{
   greeting: string
   statement: string
+  fontState: 'loading' | 'ready' | 'fallback'
+  introStartedAt: number | null
 }>()
 
-const fontState = ref<'loading' | 'ready' | 'fallback'>('loading')
-const finalState = ref(false)
-const greetingTimeline = computed(() => buildTypewriterLine(props.greeting))
-const statementTimeline = computed(() => buildTypewriterLine(props.statement))
-// Both lines are readable from the first frame; the hero only rises into place.
-const greetingRevealed = ref(greetingTimeline.value.graphemes.length)
-const statementRevealed = ref(statementTimeline.value.graphemes.length)
-let disposed = false
+const timeline = computed(() => buildHomeHeroIntroTimeline(props.greeting, props.statement))
+const elapsed = ref(Infinity)
+const finalState = computed(() => elapsed.value >= timeline.value.typingMs)
+const activeLine = computed(() => finalState.value ? null
+  : elapsed.value < timeline.value.statementStartsMs ? 'greeting' : 'statement')
+const greetingRevealed = computed(() => getTypewriterReveal(timeline.value.greeting, elapsed.value))
+const statementRevealed = computed(() => getTypewriterReveal(timeline.value.statement, elapsed.value - timeline.value.statementStartsMs))
+let frame = 0
 
-onMounted(() => {
-  finalState.value = true
-  void loadHomeGreetingFont(`${props.greeting} ${props.statement}`).then(state => {
-    if (!disposed) fontState.value = state
-  })
+watch(() => props.introStartedAt, (startedAt) => {
+  window.cancelAnimationFrame(frame)
+  if (startedAt === null) {
+    elapsed.value = Infinity
+    return
+  }
+  const start = startedAt
+  function update(now: number) {
+    elapsed.value = Math.max(0, now - start)
+    if (!finalState.value) frame = window.requestAnimationFrame(update)
+  }
+  update(window.performance.now())
 })
 
-onBeforeUnmount(() => { disposed = true })
+onBeforeUnmount(() => window.cancelAnimationFrame(frame))
 </script>
 
 <template>
@@ -37,18 +45,37 @@ onBeforeUnmount(() => { disposed = true })
     :data-statement-revealed="statementRevealed"
   >
     <span class="home-hero-typewriter-line home-hero-typewriter-line-greeting"><span
-      v-for="(glyph, index) in greetingTimeline.graphemes"
-      :key="`g-${index}`"
+      v-for="(glyph, index) in timeline.greeting.graphemes"
+      :key="index"
       class="home-hero-typewriter-glyph"
       :class="{ 'is-revealed': index < greetingRevealed }"
-    >{{ glyph }}</span></span>
-    <span class="home-hero-typewriter-line home-hero-typewriter-line-statement home-hero-typewriter-line-accent">
-      <span class="home-hero-typewriter-copy"><span
-        v-for="(glyph, index) in statementTimeline.graphemes"
-        :key="`s-${index}`"
-        class="home-hero-typewriter-glyph"
-        :class="{ 'is-revealed': index < statementRevealed }"
-      >{{ glyph }}</span></span><span class="home-hero-cursor" aria-hidden="true">_</span>
-    </span>
+    >{{ glyph }}<span v-if="activeLine === 'greeting' && index === greetingRevealed - 1" class="home-hero-cursor" aria-hidden="true"></span></span></span>
+    <span class="home-hero-typewriter-line home-hero-typewriter-line-statement home-hero-typewriter-line-accent"><span
+      v-for="(glyph, index) in timeline.statement.graphemes"
+      :key="index"
+      class="home-hero-typewriter-glyph"
+      :class="{ 'is-revealed': index < statementRevealed }"
+    >{{ glyph }}<span v-if="activeLine === 'statement' && index === statementRevealed - 1" class="home-hero-cursor" aria-hidden="true"></span></span></span>
   </div>
 </template>
+
+<style scoped>
+/* Hidden glyphs keep the exact inline layout of the finished copy. */
+.home-hero-typewriter-glyph { position: relative; }
+.home-hero-cursor {
+  position: absolute;
+  inset-inline-start: 100%;
+  inset-block-end: .08em;
+  width: .34em;
+  border-bottom: .035em solid var(--aqua);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(html[data-home-typewriter-pending] .home-hero-typewriter),
+  .home-hero-typewriter-glyph:not(.is-revealed) { visibility: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-hero-cursor { display: none; }
+}
+</style>

@@ -390,7 +390,7 @@ test('MiMo ring and dot follow the pointer directly with exact hover sizes', asy
     expect(position.x).toBeCloseTo(211, 5)
     expect(position.y).toBeCloseTo(173, 5)
   }
-  await page.locator('.home-hero-actions a').first().hover()
+  await page.getByRole('banner').getByRole('link', { name: /Yance/u }).hover()
   await expect(ring).toHaveCSS('width', '80px')
   await expect(ring).toHaveCSS('transition-timing-function', 'cubic-bezier(0.23, 1, 0.32, 1), cubic-bezier(0.23, 1, 0.32, 1)')
 })
