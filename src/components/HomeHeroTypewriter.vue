@@ -8,6 +8,7 @@ const props = defineProps<{
   fontState: 'loading' | 'ready' | 'fallback'
   introStartedAt: number | null
 }>()
+const emit = defineEmits<{ complete: [] }>()
 
 const timeline = computed(() => buildHomeHeroIntroTimeline(props.greeting, props.statement))
 const elapsed = ref(Infinity)
@@ -24,10 +25,18 @@ watch(() => props.introStartedAt, (startedAt) => {
     elapsed.value = Infinity
     return
   }
-  const start = startedAt
+  let start = startedAt
+  elapsed.value = 0
   function update(now: number) {
+    const { statementStartsMs, statement } = timeline.value
+    const secondGlyph = statement.starts[1] ?? statement.totalMs
+    // Give the second line its first visible character even when a long frame crosses the line break.
+    if (elapsed.value < statementStartsMs && now - start >= statementStartsMs + secondGlyph) {
+      start = now - statementStartsMs
+    }
     elapsed.value = Math.max(0, now - start)
-    if (!finalState.value) frame = window.requestAnimationFrame(update)
+    if (finalState.value) emit('complete')
+    else frame = window.requestAnimationFrame(update)
   }
   update(window.performance.now())
 })

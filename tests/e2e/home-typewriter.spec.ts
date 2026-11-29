@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { waitForHydration } from './helpers/hydration'
 
-test.use({ launchOptions: { ignoreDefaultArgs: ['--disable-back-forward-cache'] } })
+test.use({ locale: 'zh-CN', launchOptions: { ignoreDefaultArgs: ['--disable-back-forward-cache'] } })
 
 type TypedSample = {
   greeting: number
@@ -46,7 +46,6 @@ function typingSamples(page: Page) {
 
 test('reveals the greeting before the statement and keeps the photo in place', async ({ page }) => {
   await observeTyping(page)
-  await page.setViewportSize({ width: 1366, height: 768 })
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   const text = page.locator('.home-hero-typewriter')
   await expect(text).toHaveAttribute('data-font-state', /^(ready|fallback)$/)
@@ -59,6 +58,35 @@ test('reveals the greeting before the statement and keeps the photo in place', a
   expect(samples.every(sample => sample.statement === 0 || sample.greeting === totalGreeting)).toBe(true)
   expect(Math.max(...samples.map(sample => sample.top)) - Math.min(...samples.map(sample => sample.top))).toBeLessThanOrEqual(1)
   expect(Math.max(...samples.map(sample => sample.height)) - Math.min(...samples.map(sample => sample.height))).toBeLessThanOrEqual(1)
+})
+
+test('a long frame at the line break still leaves a visible statement entrance', async ({ page }) => {
+  await observeTyping(page)
+  await page.addInitScript(() => {
+    const requestFrame = window.requestAnimationFrame.bind(window)
+    let frameGap = 0
+    window.requestAnimationFrame = callback => requestFrame(time => callback(time + frameGap))
+
+    const observer = new MutationObserver(() => {
+      const text = document.querySelector<HTMLElement>('.home-hero-typewriter[data-final-state="false"]')
+      if (!text || text.dataset.statementRevealed !== '0') return
+      const greeting = text.querySelectorAll('.home-hero-typewriter-line-greeting .home-hero-typewriter-glyph')
+      if (Number(text.dataset.greetingRevealed) !== greeting.length) return
+
+      // Model the frame gap recorded in mobile WebKit while the second line was due to start.
+      frameGap = 1350
+      Object.assign(window, { typewriterFrameGap: frameGap })
+      observer.disconnect()
+    })
+    observer.observe(document, { subtree: true, attributes: true, attributeFilter: ['data-greeting-revealed'] })
+  })
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  const text = page.locator('.home-hero-typewriter')
+  await expect.poll(() => page.evaluate(() => Object.hasOwn(window, 'typewriterFrameGap'))).toBe(true)
+  await expect(text).toHaveAttribute('data-final-state', 'true')
+  const totalStatement = await text.locator('.home-hero-typewriter-line-statement .home-hero-typewriter-glyph').count()
+  expect((await typingSamples(page)).some(sample => sample.statement > 0 && sample.statement < totalStatement && sample.cursorLine === 'statement')).toBe(true)
+  await expect(page.locator('.home-hero')).toHaveAttribute('data-intro-state', 'complete')
 })
 
 test('an active typewriter settles as soon as reduced motion is requested', async ({ page }) => {
