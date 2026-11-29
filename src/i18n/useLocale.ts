@@ -32,14 +32,6 @@ export function initializeLocale(locale: Locale) {
   }
 }
 
-export function rememberLocale(locale: Locale) {
-  try {
-    localStorage.setItem('yance-locale', locale)
-  } catch {
-    // Preference persistence is optional when storage is unavailable.
-  }
-}
-
 export function useLocale() {
   return getCurrentInstance() ? inject(localeStateKey, fallbackLocaleState) : fallbackLocaleState
 }

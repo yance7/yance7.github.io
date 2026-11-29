@@ -1,6 +1,11 @@
 import { pageRegistry, type PageKey } from '../data/pageRegistry.ts'
 import type { Locale, LocaleDefinition } from './types.ts'
 
+export const localePreferenceStorage = {
+  choice: 'yance-locale',
+  dismissal: 'yance-locale-suggestion-dismissed'
+} as const
+
 export const localeRegistry = {
   'zh-CN': {
     code: 'zh-CN',

@@ -151,7 +151,7 @@ test('footer contact icons expose keyboard focus and feedback appropriate to the
 })
 
 test('footer contact icons stay static under reduced motion', async ({ browser }) => {
-  const context = await browser.newContext({ reducedMotion: 'reduce' })
+  const context = await browser.newContext({ locale: 'zh-CN', reducedMotion: 'reduce' })
   const page = await context.newPage()
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/')
