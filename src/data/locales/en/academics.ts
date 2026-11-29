@@ -7,7 +7,6 @@ export const academicsCopy = {
     { value: '108', label: 'TOEFL', note: 'R29 · L27 · S23 · W29' },
     { value: '8.0', label: 'IELTS', note: 'L8.5 · R8.5 · W7.5 · S6.5' }
   ],
-  satSingle: { label: 'SAT single sitting', value: '1510', note: 'Reading and Writing 710 · Math 800' },
   apScores: [
     { name: 'Calculus BC', en: 'Calculus BC', year: 'Grade 10', score: 5, status: 'done' },
     { name: 'Physics 1', en: 'Physics 1', year: 'Grade 10', score: 5, status: 'done' },
@@ -23,7 +22,7 @@ export const academicsCopy = {
     { name: 'Macroeconomics', en: 'Macroeconomics', year: 'Grade 12', score: null, status: 'pending' }
   ],
   sections: {
-    scoreboard: { label: 'SCOREBOARD', title: 'Numbers are honest,', accent: 'effort is visible', copy: 'GPA, standardized tests, and English scores make sustained work legible.' },
-    apArchive: { label: 'AP ARCHIVE', title: 'AP results', accent: 'on record', copy: 'All nine completed AP exams received a 5; three Grade 12 courses are in progress with no scores yet.', panelLabel: 'AP SCORE / 2024—2026 · 9 SCORES OF 5 · 3 CURRENT COURSES', noScoreLabel: 'Current course · No score yet' }
+    scoreboard: { label: 'SCOREBOARD', title: 'Numbers record results.', accent: 'The work gives them context.', copy: 'GPA, standardized tests, and English scores make sustained work legible.' },
+    apArchive: { label: 'AP ARCHIVE', title: 'AP results', accent: 'on record', copy: 'All nine completed AP exams received a score of 5. Three Grade 12 courses are in progress.', panelLabel: 'AP SCORE / 2024—2026 · 9 SCORES OF 5 · 3 IN PROGRESS', inProgressLabel: 'In Progress' }
   }
 } satisfies AcademicsLocaleCopy

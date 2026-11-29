@@ -107,7 +107,9 @@ describe('archive design tokens', () => {
   })
 
   it('migrates the reviewed font-role declarations to semantic tokens', () => {
-    expect(academics).toContain('font-family: var(--font-editorial); font-size: 1.3rem; color: var(--gold);')
+    const scoreBadge = academics.match(/\.ap-badge\s*\{[^}]*\}/u)?.[0]
+    expect(scoreBadge).toContain('font-family: var(--font-interface);')
+    expect(scoreBadge).toContain('font-variant-numeric: lining-nums tabular-nums;')
     expect(pageStyles).not.toContain('font-family: var(--display); font-size: 1.3rem; color: var(--gold);')
     expect(shell).toContain('font-family: var(--font-technical); font-size: 1.2rem; line-height: 1;')
     expect(shell).not.toContain('font-family: var(--mono); font-size: 1.2rem; line-height: 1;')
