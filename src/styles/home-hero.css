@@ -297,6 +297,43 @@ html[data-theme='dark'] .home-hero-particles {
   .home-hero-visual { --home-hero-frame-height: 300px; }
 }
 
+.locale-suggestion {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: max(14px, env(safe-area-inset-top, 0px));
+  inset-inline-end: max(14px, env(safe-area-inset-right, 0px));
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border: 1px solid var(--control-border);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  box-shadow: var(--control-shadow);
+  color: var(--ink);
+}
+
+.locale-suggestion a,
+.locale-suggestion button {
+  display: grid;
+  place-items: center;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+}
+
+.locale-suggestion a {
+  padding-inline: 14px;
+  font-size: .875rem;
+  font-weight: 600;
+}
+
+.locale-suggestion button { padding: 0; font-size: 1.25rem; }
+.locale-suggestion :is(a, button):hover { background: var(--control-hover); color: var(--gold-text); }
+.locale-suggestion :is(a, button):focus-visible { box-shadow: var(--focus-ring); outline-offset: 0; }
+
 .home-hero-slideshow__media {
   position: absolute;
   inset: 1px;

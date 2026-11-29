@@ -9,6 +9,7 @@ import HomeHeroParticles from './HomeHeroParticles.vue'
 import HomeHeroSlideshow from './HomeHeroSlideshow.vue'
 import HomeHeroTouchFeedback from './HomeHeroTouchFeedback.vue'
 import HomeHeroTypewriter from './HomeHeroTypewriter.vue'
+import LocaleSuggestion from './LocaleSuggestion.vue'
 
 const props = defineProps<{ runtimeEnabled: boolean }>()
 const { locale, messages } = useLocale()
@@ -51,6 +52,7 @@ const visual = ref<HTMLElement | null>(null)
             :intro-started-at="introStartedAt"
             :runtime-enabled="props.runtimeEnabled"
           />
+          <LocaleSuggestion v-if="locale === 'zh-CN'" />
         </div>
         <HomeProjectVideos />
       </div>

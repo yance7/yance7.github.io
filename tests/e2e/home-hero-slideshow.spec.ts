@@ -301,6 +301,7 @@ test('releases English homepage content on the bounded fallback if the first pho
 test('early hero touch retains the hydration fallback while the first photo is stalled', async ({ browser, browserName }) => {
   test.skip(browserName !== 'chromium')
   const context = await browser.newContext({
+    locale: 'zh-CN',
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
     isMobile: true,
@@ -368,7 +369,7 @@ test('uses the accepted Amiri face for the static glyph while the first photo is
 })
 
 test('selects the crop-sized 896px candidate on a high-density mobile viewport', async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
+  const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
   const page = await context.newPage()
   const imageRequests: string[] = []
   page.on('request', (request) => {
@@ -387,7 +388,7 @@ test('selects the crop-sized 896px candidate on a high-density mobile viewport',
 
 test('keeps the prerendered hero image candidate stable through hydration', async ({ browser, browserName }) => {
   test.skip(browserName !== 'chromium')
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
+  const context = await browser.newContext({ locale: 'zh-CN', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
   const page = await context.newPage()
   let releaseEntry!: () => void
   let notifyEntryRequested!: () => void

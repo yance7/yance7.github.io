@@ -1,10 +1,11 @@
 # Privacy release checklist
 
-This checklist records only what the repository currently shows on 2026-11-08.
+Repository facts checked on 2026-11-30.
 
 ## Current repository facts
 
-- The site currently stores only `yance-theme` in local storage, based on `src/composables/useTheme.ts` and the inline theme bootstrap in `html-src/*.html`.
+- `yance-theme` stores the theme preference in local storage. The root language suggestion reads a valid legacy `yance-locale` value in local storage to respect earlier choices.
+- The suggestion reads `navigator.languages` only while evaluating an eligible root visit. The raw list stays in the browser. `sessionStorage` keeps the selected site locale in `yance-locale` and the dismissal flag in `yance-locale-suggestion-dismissed`. Dismissal covers closing the prompt and navigating away while it is visible. The same flag can suppress a single same-tab return through a homepage link when the referrer is unavailable. The next site document consumes that value. The other values expire with the tab session.
 - No analytics or tracker integration was found in the current repository inspection.
 - No analytics or tracker consent flow was found in the current repository inspection.
 - `npm run audit:assets` is a read-only release gate for raster dimensions, decodability, EXIF GPS, and sensitive metadata. The 2026-11-08 run reported 164 image files, `GPS metadata: 0`, `Sensitive metadata: 0`, and `Unreadable files: 0`. It must be run again after adding or replacing media.
