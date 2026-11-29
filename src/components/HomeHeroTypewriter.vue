@@ -28,10 +28,13 @@ watch(() => props.introStartedAt, (startedAt) => {
   let start = startedAt
   elapsed.value = 0
   function update(now: number) {
-    const { statementStartsMs, statement } = timeline.value
-    const secondGlyph = statement.starts[1] ?? statement.totalMs
-    // Give the second line its first visible character even when a long frame crosses the line break.
-    if (elapsed.value < statementStartsMs && now - start >= statementStartsMs + secondGlyph) {
+    const { greeting, statementStartsMs, statement } = timeline.value
+    const nextElapsed = now - start
+    const secondGlyphOffset = statement.starts[1] ?? statement.totalMs
+    // Late frames still show the complete greeting before starting the second line.
+    if (nextElapsed >= statementStartsMs && greetingRevealed.value < greeting.graphemes.length) {
+      start = now - greeting.totalMs
+    } else if (elapsed.value < statementStartsMs && nextElapsed >= statementStartsMs + secondGlyphOffset) {
       start = now - statementStartsMs
     }
     elapsed.value = Math.max(0, now - start)
