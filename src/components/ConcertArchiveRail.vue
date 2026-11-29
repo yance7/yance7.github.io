@@ -220,8 +220,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="concert-archive-shell">
-    <div class="concert-archive-tools">
-      <span class="concert-archive-hint" aria-hidden="true">↔</span>
+    <div class="group-header concert-archive-tools">
+      <span class="group-year">LIVE</span>
+      <p class="group-mood">{{ section.archive }}</p>
+      <span class="group-count">{{ props.concerts.length }} {{ section.showUnit }}</span>
       <div class="concert-rail-controls" role="group" :aria-label="section.archive">
         <button
           type="button"

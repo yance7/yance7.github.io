@@ -66,6 +66,13 @@ test('concert archive renders every show in one reverse-chronological horizontal
   await expect(rail).toHaveCSS('scroll-snap-type', /x mandatory/)
 })
 
+test('concert archive controls do not include a decorative scrolling arrow', async ({ page }) => {
+  await gotoConcerts(page)
+  const tools = page.locator('.concert-archive-tools')
+  await expect(tools).not.toContainText('↔')
+  await expect(tools.getByRole('button')).toHaveCount(2)
+})
+
 test('concert archive keeps original posters out of the initial request set', async ({ page }) => {
   const originalRequests: string[] = []
   page.on('request', (request) => {
@@ -77,7 +84,6 @@ test('concert archive keeps original posters out of the initial request set', as
   await expect(firstCard).toBeVisible()
   expect(originalRequests).toEqual([])
   await expect(firstCard.locator('.poster-foreground')).toHaveAttribute('src', /\/assets\/images\/concerts\/thumbs\/[^/]+\.jpg$/)
-  await expect(firstCard.locator('.poster-backdrop')).toHaveAttribute('src', /\/assets\/images\/concerts\/thumbs\/[^/]+\.jpg$/)
 
   const opener = firstCard.locator('.poster-open')
   await opener.scrollIntoViewIfNeeded()
@@ -406,7 +412,7 @@ async function expectUniformCards(page: Page) {
   for (const card of geometry) {
     expect(Math.abs(card.posterHeight - card.posterWidth * 4 / 3), `${card.id} poster ratio`).toBeLessThanOrEqual(1)
     expect(card.clipped, `${card.id} complete text`).toEqual([])
-    expect(card.fit).toBe('contain')
+    expect(card.fit).toBe('cover')
   }
   expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth)).toBeLessThanOrEqual(1)
 }

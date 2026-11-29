@@ -133,6 +133,8 @@ export interface ConcertPoster {
   file: string
   width: number
   height: number
+  /** Focal point for the cropped thumbnail. The lightbox shows the original. */
+  cropPosition?: string
 }
 
 export interface Honor {
