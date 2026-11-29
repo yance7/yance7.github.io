@@ -3,6 +3,7 @@ import { readMimoReferenceGlyph } from './helpers/mimo-reference'
 
 type HeroPoint = { x: number; y: number; rectX: number; rectY: number; size: number; color: string; alpha: number }
 type HeroClockProbe = { holdAfterNext: boolean; staleFrameDelivered: boolean }
+type ReleaseRecovery = { releaseFrame: number; frames: number; state?: string; watchdogExpired: boolean }
 type HeroIntroWindow = Window & {
   heroIntroCurrentFrameTime?: number
   heroIntroDraw?: { time: number, frame: number }
@@ -28,7 +29,7 @@ type HeroPixelWindow = Window & {
   heroCaptureClears?: number
   heroPreviousBatchSize?: number
   heroCapturedDeformation?: boolean
-  heroPointerLeaveFrame?: number
+  heroPointerLeaveRecovery?: Promise<ReleaseRecovery>
 }
 type HeroClockProbeWindow = Window & { heroClockProbe?: HeroClockProbe }
 
@@ -420,36 +421,35 @@ test('@particle-v2 repels particles and returns to the drifting glyph after leav
 
   await stage.evaluate((element) => {
     const particleStage = element as HTMLElement
-    particleStage.addEventListener('pointerleave', () => {
-      ;(window as HeroPixelWindow).heroPointerLeaveFrame = Number(particleStage.dataset.frameCount)
-    }, { once: true })
+    const target = window as HeroPixelWindow
+    target.heroPointerLeaveRecovery = new Promise(resolve => {
+      let releaseFrame = 0
+      const observer = new MutationObserver(check)
+      const watchdog = window.setTimeout(() => finish(true), 10_000)
+
+      function finish(watchdogExpired: boolean) {
+        window.clearTimeout(watchdog)
+        observer.disconnect()
+        resolve({ releaseFrame, frames: Number(particleStage.dataset.frameCount) - releaseFrame,
+          state: particleStage.dataset.particleState, watchdogExpired })
+      }
+
+      function check() {
+        const frames = Number(particleStage.dataset.frameCount) - releaseFrame
+        if (frames >= 9 || (frames > 0 && particleStage.dataset.particleState === 'settled')) finish(false)
+      }
+
+      // Capture the first recovery on the event path. The glyph keeps drawing
+      // its idle drift while the test runner makes the next browser round trip.
+      particleStage.addEventListener('pointerleave', () => {
+        releaseFrame = Number(particleStage.dataset.frameCount)
+        observer.observe(particleStage, { attributes: true, attributeFilter: ['data-frame-count', 'data-particle-state'] })
+      }, { once: true, capture: true })
+    })
   })
   await page.mouse.move(-10, -10)
-  const releaseFrame = Number(await page.evaluate(() => (window as HeroPixelWindow).heroPointerLeaveFrame))
-  expect(releaseFrame).toBeGreaterThan(0)
-
-  // Recovery is frame-based; WebKit's frame cadence varies under CI load.
-  const recovery = await stage.evaluate((element, startFrame) => new Promise<{ state?: string; frames: number; watchdogExpired: boolean }>((resolve) => {
-    const particleStage = element as HTMLElement
-    const observer = new MutationObserver(check)
-    const watchdog = { timer: 0 }
-    function finish(watchdogExpired: boolean) {
-      if (watchdog.timer) window.clearTimeout(watchdog.timer)
-      observer.disconnect()
-      resolve({ state: particleStage.dataset.particleState, frames: Number(particleStage.dataset.frameCount) - startFrame, watchdogExpired })
-    }
-    function check() {
-      const state = particleStage.dataset.particleState
-      const frames = Number(particleStage.dataset.frameCount) - startFrame
-      if (state === 'settled' || frames >= 9) {
-        finish(false)
-      }
-    }
-    observer.observe(particleStage, { attributes: true, attributeFilter: ['data-frame-count', 'data-particle-state'] })
-    // Fail promptly if rendering stops; the recovery budget itself is frame-based.
-    watchdog.timer = window.setTimeout(() => finish(true), 10_000)
-    check()
-  }), releaseFrame)
+  const recovery = await page.evaluate(() => (window as HeroPixelWindow).heroPointerLeaveRecovery!)
+  expect(recovery.releaseFrame).toBeGreaterThan(0)
   expect(recovery.watchdogExpired).toBe(false)
   expect(recovery.state).toBe('settled')
   expect(recovery.frames).toBeLessThanOrEqual(9)
@@ -1159,12 +1159,18 @@ test('@particle-v2 preserves a disturbance across the intro deadline', async ({ 
   await expect.poll(() => stage.getAttribute('data-particle-state'), { timeout: 2500, intervals: [50, 100] }).toBe('disturbed')
   expect(Number(await stage.getAttribute('data-moving-particle-count'))).toBeGreaterThan(0)
   expect(Number(await stage.getAttribute('data-peak-candidates'))).toBeGreaterThan(0)
-  const releaseFrame = Number(await stage.getAttribute('data-frame-count'))
-  await stage.evaluate(element => element.dispatchEvent(new PointerEvent('pointerleave', { pointerId: 1, pointerType: 'mouse' })))
-  // MiMo blends once per actual render. This seam test verifies input through
-  // the entrance; the independent pixel test measures normal-refresh wall time.
-  await expect.poll(async () => Number(await stage.getAttribute('data-frame-count'))).toBeGreaterThanOrEqual(releaseFrame + 9)
-  await expect(stage).toHaveAttribute('data-particle-state', 'settled', { timeout: 1500 })
+  const releaseFrame = await stage.evaluate(element => {
+    const frame = Number(element.getAttribute('data-frame-count'))
+    element.dispatchEvent(new PointerEvent('pointerleave', { pointerId: 1, pointerType: 'mouse' }))
+    return frame
+  })
+  // MiMo blends once per render. Confirm recovery in a real post-release draw,
+  // including when sparse callbacks still settle the glyph in fewer frames.
+  await expect.poll(() => stage.evaluate((element, previousFrame) => (
+    Number(element.getAttribute('data-frame-count')) > previousFrame
+    && element.getAttribute('data-particle-state') === 'settled'
+    && element.getAttribute('data-moving-particle-count') === '0'
+  ), releaseFrame)).toBe(true)
 })
 
 test('@particle-v2 initializes after a zero-sized stage becomes visible', async ({ page }) => {

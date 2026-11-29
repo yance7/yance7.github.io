@@ -755,11 +755,37 @@ for (const prefix of ['', '/zh-hk', '/en']) for (const pageName of ['academics',
     expect(rise.starts).toBe(1)
     expect(rise.duration).toBeGreaterThanOrEqual(600)
     expect(rise.duration).toBeLessThanOrEqual(800)
-    expect(rise.samples[0]?.offset).toBeGreaterThan(2)
     expect(rise.samples.at(-1)?.offset).toBeCloseTo(0, 1)
     expect(rise.samples.every(sample => sample.visible && sample.y === 0)).toBe(true)
     expect(rise.samples.slice(1).every((sample, index) => sample.offset <= rise.samples[index]!.offset + .25)).toBe(true)
     await expect(heading).toHaveClass(/revealed/u)
+
+    const offsets = await heading.evaluate((element) => {
+      const original = element.getAnimations().find(animation => (animation as CSSAnimation).animationName === 'hero-title-rise')
+      const effect = original?.effect
+      if (!(effect instanceof KeyframeEffect)) throw new Error('Missing CSS title keyframes')
+
+      // Sample the same CSS effect at fixed positions after the natural entrance.
+      // On busy runners the start and end notifications can arrive in one frame.
+      const timing = effect.getTiming()
+      const sample = new Animation(new KeyframeEffect(element, effect.getKeyframes(), timing), document.timeline)
+      const offset = () => {
+        const transform = getComputedStyle(element).transform
+        return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42
+      }
+      try {
+        sample.currentTime = 0
+        const start = offset()
+        sample.currentTime = Number(timing.duration) / 2
+        return { start, middle: offset() }
+      } finally {
+        sample.cancel()
+      }
+    })
+    expect(offsets.start).toBeGreaterThanOrEqual(10)
+    expect(offsets.start).toBeLessThanOrEqual(16)
+    expect(offsets.middle).toBeGreaterThan(0)
+    expect(offsets.middle).toBeLessThan(offsets.start)
 
     await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
