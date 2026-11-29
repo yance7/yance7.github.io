@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 import { THEME_COLORS } from '../src/themeColors.ts'
 import { htmlPageEntries, isPageKey, pageEntries } from '../src/data/pageRegistry.ts'
-import { getLocalizedSeo } from '../src/data/seo.ts'
+import { getLocalizedNotFoundSeo, getLocalizedSeo } from '../src/data/seo.ts'
 import { localeSuggestionBootstrapPlugin } from './locale-suggestion-bootstrap.ts'
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -50,12 +50,10 @@ function pageMetadataPlugin() {
     name: 'page-metadata-bootstrap',
     transformIndexHtml(html: string) {
       const pageValue = html.match(/<body[^>]*data-page="([^"]+)"/)?.[1]
-      if (!isPageKey(pageValue)) return html
-      const seo = getLocalizedSeo('zh-CN', pageValue)
-      const alternateLinks = seo.alternates
-        .map((alternate) => `  <link rel="alternate" hreflang="${alternate.hreflang}" href="${alternate.href}">`)
-        .join('\n')
-      return html
+      if (pageValue !== '404' && !isPageKey(pageValue)) return html
+      const pageSeo = pageValue === '404' ? null : getLocalizedSeo('zh-CN', pageValue)
+      const seo = pageSeo ?? getLocalizedNotFoundSeo('zh-CN')
+      const localized = html
         .replaceAll('__PAGE_TITLE__', seo.title)
         .replaceAll('__META_DESCRIPTION__', seo.description)
         .replaceAll('__OG_TITLE__', seo.ogTitle)
@@ -68,10 +66,15 @@ function pageMetadataPlugin() {
         .replaceAll('__TWITTER_DESCRIPTION__', seo.twitterDescription)
         .replaceAll('__TWITTER_IMAGE__', seo.twitterImage)
         .replaceAll('__TWITTER_IMAGE_ALT__', seo.twitterImageAlt)
-        .replaceAll('__OG_URL__', seo.canonical)
-        .replaceAll('__CANONICAL_URL__', seo.canonical)
-        .replaceAll('__JSONLD_URL__', seo.canonical)
-        .replaceAll('__JSONLD_LANGUAGE__', seo.jsonLdLanguage)
+        .replaceAll('__OG_URL__', seo.ogUrl)
+      if (!pageSeo) return localized
+      const alternateLinks = pageSeo.alternates
+        .map((alternate) => `  <link rel="alternate" hreflang="${alternate.hreflang}" href="${alternate.href}">`)
+        .join('\n')
+      return localized
+        .replaceAll('__CANONICAL_URL__', pageSeo.canonical)
+        .replaceAll('__JSONLD_URL__', pageSeo.canonical)
+        .replaceAll('__JSONLD_LANGUAGE__', pageSeo.jsonLdLanguage)
         .replace('</head>', `${alternateLinks}\n</head>`)
     }
   }

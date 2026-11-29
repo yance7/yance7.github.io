@@ -11,6 +11,18 @@ const locales = [
   { name: 'Traditional Chinese', path: '/zh-hk/', contactLabel: '聯絡方式', labels: { email: '電郵', github: 'GitHub' } },
   { name: 'English', path: '/en/', contactLabel: 'Contact', labels: { email: 'Email', github: 'GitHub' } }
 ] as const
+const copyrightNotice = 'Yance © 2026'
+const useProductionPreview = process.env.PLAYWRIGHT_USE_PREVIEW === '1'
+
+async function holdScript(page: Page, path: string) {
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  await page.route(path, async route => {
+    await gate
+    await route.continue()
+  })
+  return release
+}
 
 async function waitForFooterTypography(page: Page) {
   await waitForHydration(page)
@@ -26,11 +38,12 @@ async function hasFinePointer(page: Page) {
 }
 
 for (const locale of locales) {
-  test(`footer exposes two localized icon contact links: ${locale.name}`, async ({ page }) => {
+  test(`footer shows the copyright and localized contact links: ${locale.name}`, async ({ page }) => {
     await page.goto(locale.path)
     const footer = page.locator('footer.site-footer')
     await footer.scrollIntoViewIfNeeded()
     await waitForFooterTypography(page)
+    await expect(footer.getByText(copyrightNotice, { exact: true })).toBeVisible()
 
     const contactGrid = footer.locator('.foot-contacts')
     const links = contactGrid.locator('.foot-contact')
@@ -56,6 +69,90 @@ for (const locale of locales) {
     }
   })
 }
+
+test.describe('footer without JavaScript', () => {
+  test.use({ javaScriptEnabled: false })
+
+  for (const { path, home } of [
+    { path: '/', home: '/' },
+    { path: '/en/concerts/', home: '/en/' },
+    { path: '/zh-hk/404.html', home: '/zh-hk/' }
+  ]) {
+    test(`shows a single readable copyright and contact footer on ${path}`, async ({ page }) => {
+      test.skip(!useProductionPreview, 'The built pages contain the no-script footers')
+      await page.goto(path)
+      const footer = page.getByRole('contentinfo')
+      await expect(footer).toHaveCount(1)
+      await expect(footer.getByText(copyrightNotice, { exact: true })).toBeVisible()
+      await expect(footer.locator('.foot-mark')).toHaveAttribute('href', home)
+      await expect(footer.locator('.foot-contact')).toHaveCount(2)
+    })
+  }
+})
+
+test('keeps the readable footer when the concert entry script fails', async ({ page }) => {
+  test.skip(!useProductionPreview, 'The built concert page contains the startup footer')
+  await page.route('**/assets/vue/main-*.js', route => route.abort('failed'))
+  await page.goto('/en/concerts/')
+  await expect(page.locator('.startup-shell')).toBeVisible()
+  const footer = page.getByRole('contentinfo')
+  await expect(footer).toHaveCount(1)
+  await expect(footer.getByText(copyrightNotice, { exact: true })).toBeVisible()
+  await expect(footer.locator('.foot-mark')).toHaveAttribute('href', '/en/')
+})
+
+test('keeps a focused concert footer link through a delayed page load', async ({ page }) => {
+  test.skip(!useProductionPreview, 'The built concert page contains the startup footer and separate page chunk')
+  const releaseEntry = await holdScript(page, '**/assets/vue/main-*.js')
+  const releaseConcerts = await holdScript(page, '**/assets/vue/ConcertsPage-*.js')
+
+  const footer = page.getByRole('contentinfo')
+  const contact = footer.getByRole('link', { name: /^Email:/u })
+  try {
+    await page.goto('/en/concerts/', { waitUntil: 'commit' })
+    await expect(page.locator('.startup-shell')).toBeVisible()
+    await expect(footer).toHaveCount(1)
+    await contact.focus()
+    await expect(contact).toBeFocused()
+
+    releaseEntry()
+    await waitForHydration(page)
+    await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'loading')
+    await expect(footer).toHaveCount(1)
+    await expect(contact).toBeFocused()
+    await expect(contact).toBeInViewport()
+
+    releaseConcerts()
+    await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'ready')
+    await expect(contact).toBeFocused()
+    await expect(contact).toBeInViewport()
+  } finally {
+    releaseEntry()
+    releaseConcerts()
+  }
+})
+
+test('keeps a focused localized home link when enhancing the English 404 footer', async ({ page }) => {
+  test.skip(!useProductionPreview, 'The built 404 page contains the startup footer')
+  const releaseEntry = await holdScript(page, '**/assets/vue/main-*.js')
+  const footer = page.getByRole('contentinfo')
+  const home = footer.getByRole('link', { name: /home/iu })
+  try {
+    await page.goto('/en/404.html', { waitUntil: 'commit' })
+    await expect(page.locator('.startup-shell')).toBeVisible()
+    await home.focus()
+    await expect(home).toBeFocused()
+
+    releaseEntry()
+    await waitForHydration(page)
+    await expect(footer).toHaveCount(1)
+    await expect(home).toHaveAttribute('href', '/en/')
+    await expect(home).toBeFocused()
+    await expect(home).toBeInViewport()
+  } finally {
+    releaseEntry()
+  }
+})
 
 for (const width of [320, 390, 768, 1024, 1440]) {
   test(`footer contact icons stay parallel and touchable at ${width}px`, async ({ page }) => {

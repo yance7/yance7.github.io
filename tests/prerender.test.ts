@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { pageEntries } from '../src/data/pageRegistry'
 import { getLocalizedHomeCopy, getLocalizedPageMeta } from '../src/data/locales'
 import { uiMessages } from '../src/i18n/messages'
-import { renderPage, renderShell, type ShellContext } from '../src/entry-server'
+import { renderFooter, renderPage, renderShell, type ShellContext } from '../src/entry-server'
 import type { Locale } from '../src/i18n/types'
 
 const locales: Locale[] = ['zh-CN', 'zh-HK', 'en']
@@ -126,7 +126,10 @@ describe('build-time startup shell rendering', () => {
       } else {
         expect(result.html).toContain(`<h1>${uiMessages[locale].error404.title}</h1>`)
       }
-      expect(result.html).not.toContain('class="site-footer')
+      const footer = await renderFooter(locale)
+      expect(footer).toContain('>Yance © 2026<')
+      expect(result.html).toContain(footer)
+      expect(result.html.match(/<footer\b/gu)).toHaveLength(1)
       expect(result.html).not.toContain('page-content-skeleton')
     }
   })

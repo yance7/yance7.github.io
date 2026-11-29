@@ -1,10 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { uiMessages } from '../src/i18n/messages'
 import { localeRegistry } from '../src/i18n/locales'
 import type { Locale } from '../src/i18n/types'
-import { getLocalizedSeo } from '../src/data/seo'
+import { getLocalizedNotFoundSeo, getLocalizedSeo, type LocalizedShareMetadata } from '../src/data/seo'
 import { pageEntries } from '../src/data/pageRegistry'
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
@@ -53,16 +52,16 @@ function normalizeRootAssets(html: string) {
   return html.replace(/(["'=])(?:\.\.\/)?(assets\/)/g, '$1/$2')
 }
 
-function rewriteLocalizedHtml(source: string, locale: Locale, page: (typeof pageEntries)[number]['key']) {
-  const seo = getLocalizedSeo(locale, page)
-  let html = source
+function rewriteLocalizedMetadata(source: string, seo: LocalizedShareMetadata) {
+  const { locale } = seo
+  return source
     .replace(/<html\s+lang="[^"]*"(?:\s+data-locale="[^"]*")?/i, `<html lang="${seo.htmlLang}" data-locale="${locale}"`)
     .replace(/<body([^>]*)>/i, (_match, attrs: string) => `<body${attrs.replace(/\sdata-locale="[^"]*"/i, '')} data-locale="${locale}">`)
     .replace(/<title>[^<]*<\/title>/i, `<title>${escapeHtml(seo.title)}</title>`)
     .replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${escapeHtml(seo.description)}">`)
     .replace(/<meta property="og:title" content="[^"]*">/i, `<meta property="og:title" content="${escapeHtml(seo.ogTitle)}">`)
     .replace(/<meta property="og:description" content="[^"]*">/i, `<meta property="og:description" content="${escapeHtml(seo.ogDescription)}">`)
-    .replace(/<meta property="og:url" content="[^"]*">/i, `<meta property="og:url" content="${seo.canonical}">`)
+    .replace(/<meta property="og:url" content="[^"]*">/i, `<meta property="og:url" content="${seo.ogUrl}">`)
     .replace(/<meta property="og:locale" content="[^"]*">/i, `<meta property="og:locale" content="${seo.ogLocale}">`)
     .replace(/<meta property="og:image" content="[^"]*">/i, `<meta property="og:image" content="${seo.ogImage}">`)
     .replace(/<meta property="og:image:alt" content="[^"]*">/i, `<meta property="og:image:alt" content="${escapeHtml(seo.ogImageAlt)}">`)
@@ -71,6 +70,12 @@ function rewriteLocalizedHtml(source: string, locale: Locale, page: (typeof page
     .replace(/<meta name="twitter:description" content="[^"]*">/i, `<meta name="twitter:description" content="${escapeHtml(seo.twitterDescription)}">`)
     .replace(/<meta name="twitter:image" content="[^"]*">/i, `<meta name="twitter:image" content="${seo.twitterImage}">`)
     .replace(/<meta name="twitter:image:alt" content="[^"]*">/i, `<meta name="twitter:image:alt" content="${escapeHtml(seo.twitterImageAlt)}">`)
+    .replaceAll(sourceNoScriptNotice, escapeHtml(noScriptNotice[locale]))
+}
+
+function rewriteLocalizedHtml(source: string, locale: Locale, page: (typeof pageEntries)[number]['key']) {
+  const seo = getLocalizedSeo(locale, page)
+  let html = rewriteLocalizedMetadata(source, seo)
     .replace(/<link rel="canonical" href="[^"]*">/i, `<link rel="canonical" href="${seo.canonical}">`)
     .replace(/\s*<link rel="alternate" hreflang="[^"]*" href="[^"]*">/gi, '')
 
@@ -78,19 +83,7 @@ function rewriteLocalizedHtml(source: string, locale: Locale, page: (typeof page
     .map((alternate) => `  <link rel="alternate" hreflang="${alternate.hreflang}" href="${alternate.href}">`)
     .join('\n')
   html = html.replace('</head>', `${alternateLinks}\n</head>`)
-  html = html.replaceAll(sourceNoScriptNotice, escapeHtml(noScriptNotice[locale]))
   return normalizeRootAssets(rewriteJsonLd(html, seo))
-}
-
-function rewriteLocalized404(source: string, locale: Locale) {
-  const messages = uiMessages[locale]
-  const definition = localeRegistry[locale]
-  return source
-    .replace(/<html\s+lang="[^"]*"(?:\s+data-locale="[^"]*")?/i, `<html lang="${definition.htmlLang}" data-locale="${locale}"`)
-    .replace(/<body([^>]*)>/i, (_match, attrs: string) => `<body${attrs.replace(/\sdata-locale="[^"]*"/i, '')} data-locale="${locale}">`)
-    .replace(/<title>[^<]*<\/title>/i, '<title>404 · Yance</title>')
-    .replace(/<meta name="description" content="[^"]*">/i, `<meta name="description" content="${escapeHtml(messages.error404.copy)}">`)
-    .replaceAll(sourceNoScriptNotice, escapeHtml(noScriptNotice[locale]))
 }
 
 function sourcePagePath(page: (typeof pageEntries)[number]) {
@@ -119,7 +112,7 @@ for (const locale of localizedTargets) {
     writeLocalizedPage(locale, entry.routePath, rewriteLocalizedHtml(source, locale, entry.key))
   }
   const notFound = readFileSync(join(dist, '404.html'), 'utf8')
-  writeLocalized404(locale, rewriteLocalized404(notFound, locale))
+  writeLocalized404(locale, rewriteLocalizedMetadata(notFound, getLocalizedNotFoundSeo(locale)))
 }
 
 console.log(`localized-pages: generated ${pageEntries.length * localizedTargets.length} directory pages plus localized 404s`)
