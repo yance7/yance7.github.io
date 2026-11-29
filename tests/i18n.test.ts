@@ -188,7 +188,7 @@ describe('localized SEO contracts', () => {
         expect(seo.twitterImage).toBe(seo.ogImage)
         expect(seo.twitterImageAlt).toBe(seo.ogImageAlt)
         expect(seo.ogImage).toBe(`https://yance.me/${pageRegistry[page].ogImage}`)
-        expect(seo.ogImageAlt).toBe(meta.imageAlt ?? `${meta.title} — Yance`)
+        expect(seo.ogImageAlt).toBe(meta.imageAlt ?? meta.documentTitle)
       }
     }
   })

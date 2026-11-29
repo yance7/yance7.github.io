@@ -74,7 +74,6 @@ export interface UiMessages {
     proofLinks: string
     role: string
     stack: string
-    single: string
     copyCitation: string
     viewCitationText: string
     copyInProgress: string

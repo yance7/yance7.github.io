@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { waitForHydration } from './helpers/hydration'
 
 // Request rendering once, then observe the original CSS and JavaScript cleanup.
@@ -452,16 +452,7 @@ test('reveal content uses the shared fade-up tokens with a bounded stagger', asy
   }
 })
 
-test('page titles and section headings use the tightened entrance values', async ({ page }) => {
-  await page.goto('/honors/')
-  await waitForHydration(page)
-  const titleMotion = await page.locator('.hero-title.hero-lyric').evaluate((element) => {
-    const style = getComputedStyle(element)
-    return { name: style.animationName, duration: style.animationDuration }
-  })
-  expect(titleMotion.name).toBe('hero-title-rise')
-  expect(Number.parseFloat(titleMotion.duration)).toBeCloseTo(0.56, 3)
-
+test('home section headings use the tightened entrance values', async ({ page }) => {
   await page.goto('/')
   await waitForHydration(page)
   const head = page.locator('.reveal.section-head').first()
@@ -479,15 +470,13 @@ test('page titles and section headings use the tightened entrance values', async
   expect(Number.parseFloat(headMotion.transformDuration)).toBeCloseTo(0.36, 3)
 })
 
-test('Chinese archive titles stay readable on the first frame and rise once as a group', async ({ page }) => {
-  const cases = [
-    { route: '/research/', width: 1280 },
-    { route: '/works/', width: 1280 },
-    { route: '/zh-hk/research/', width: 1280 },
-    { route: '/works/', width: 390 }
-  ] as const
-
-  for (const item of cases) {
+for (const item of [
+  { route: '/research/', width: 1280 },
+  { route: '/works/', width: 1280 },
+  { route: '/zh-hk/research/', width: 1280 },
+  { route: '/works/', width: 390 }
+]) {
+  test(`Chinese archive lyric glyphs stay readable at ${item.width}px: ${item.route}`, async ({ page }) => {
     await page.setViewportSize({ width: item.width, height: item.width === 390 ? 844 : 720 })
     await page.goto(item.route)
     await waitForHydration(page)
@@ -497,70 +486,35 @@ test('Chinese archive titles stay readable on the first frame and rise once as a
     const characters = title.locator('.lyric-char')
     await expect(characters.first()).toHaveCSS('animation-name', 'none')
     await expect(characters.first()).toHaveCSS('opacity', '1')
-    const lastCharacter = characters.last()
-    const visible = await lastCharacter.evaluate((element) => {
-      const style = getComputedStyle(element)
-      const rect = element.getBoundingClientRect()
-      return style.visibility === 'visible' && Number(style.opacity) === 1 && rect.width > 0 && rect.height > 0
-    })
-    expect(visible, `${item.route} last glyph visible at ${item.width}px`).toBe(true)
+    await expect(characters.last()).toBeVisible()
+    await expect(characters.last()).toHaveCSS('opacity', '1')
+  })
+}
 
-    const initial = await title.evaluate((element) => {
-      const animations = element.getAnimations().filter((animation) => (
-        (animation as CSSAnimation).animationName === 'hero-title-rise'
-      ))
-      if (!animations.length) throw new Error('Missing hero-title-rise animation')
-      for (const animation of animations) {
-        animation.pause()
-        animation.currentTime = 0
-      }
-      const style = getComputedStyle(element)
-      return { offset: new DOMMatrixReadOnly(style.transform).m42, opacity: Number(style.opacity) }
-    })
-    expect(initial.opacity, `${item.route} title readable at the first frame`).toBe(1)
-    expect(initial.offset, `${item.route} title starts with a short rise`).toBeGreaterThan(2)
+for (const route of ['/research/', '/zh-hk/research/', '/en/honors/']) {
+  test(`reduced motion keeps the archive lyric readable without a rise: ${route}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto(route)
+    await waitForHydration(page)
 
-    await title.evaluate((element) => {
-      element.getAnimations().forEach((animation) => animation.play())
-    })
-    await expect.poll(() => title.evaluate((element) => {
-      const transform = getComputedStyle(element).transform
-      return transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)'
-    })).toBe(true)
-    await expect(lastCharacter).toHaveCSS('opacity', '1')
-  }
-})
+    const title = page.locator('h1.hero-title.hero-lyric')
+    await expect(title).toBeVisible()
+    await expect(title).toHaveCSS('animation-name', 'none')
+    await expect(title).toHaveCSS('transform', 'none')
+    await expect(title).toHaveCSS('opacity', '1')
+  })
+}
 
-test('reduced motion keeps Chinese archive titles readable without a rise', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/research/')
-  await waitForHydration(page)
-
-  const title = page.locator('h1.hero-title.hero-lyric')
-  await expect(title).toHaveCSS('animation-name', 'none')
-  await expect(title).toHaveCSS('transform', 'none')
-  await expect(title.locator('.lyric-char').last()).toHaveCSS('opacity', '1')
-})
-
-test('Chinese archive titles stay readable when the entry bundle is delayed', async ({ page }) => {
+test('Chinese archive titles stay readable when the entry bundle fails', async ({ page }) => {
   await page.route(/\/assets\/vue\/main-[^/]+\.js$/u, (route) => route.abort())
   await page.goto('/zh-hk/research/', { waitUntil: 'domcontentloaded' })
 
   const title = page.locator('h1.hero-title.hero-lyric')
   await expect(title).toContainText('不完美')
+  await expect(title).toHaveCSS('opacity', '1')
+  await expect(title).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/u)
   await expect(title.locator('.lyric-char').last()).toHaveCSS('visibility', 'visible')
   await expect(title.locator('.lyric-char').last()).toHaveCSS('opacity', '1')
-})
-
-test('English concerts keeps one heading, epigraph, and credit after takeover', async ({ page }) => {
-  await page.goto('/en/concerts/')
-  await waitForHydration(page)
-
-  await expect(page.locator('h1')).toHaveCount(1)
-  await expect(page.locator('h1')).toHaveText('Concerts')
-  await expect(page.locator('.hero-epigraph')).toHaveText('Fate brought us together beyond this restless world')
-  await expect(page.locator('.lyric-credit')).toContainText('G.E.M.')
-  await expect(page.locator('.lyric-credit')).toContainText('「光年之外」')
 })
 
 test('reduced motion completes every reveal immediately', async ({ page }) => {
@@ -731,73 +685,115 @@ test('quick hash navigation reveals the targeted Works project', async ({ page }
   await expect.poll(() => target.evaluate((element) => getComputedStyle(element).transform)).toBe('none')
 })
 
-test('main titles rise once without hiding their content', async ({ page }) => {
-  const settled = (element: Element) => {
-    const transform = getComputedStyle(element).transform
-    return transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)'
-  }
+type TitleRise = {
+  starts: number
+  duration: number
+  finished: boolean
+  samples: Array<{ offset: number; visible: boolean; y: number; hydrated: boolean }>
+}
 
-  const measureRiseProgression = async (locator: import('@playwright/test').Locator, animationName: string, route: string) => {
-    const progression = await locator.evaluate((element, { expectedName, routeName }) => {
-      const animations = element.getAnimations().filter((animation) => (
-        (animation as CSSAnimation).animationName === expectedName
-      ))
-      if (!animations.length) throw new Error(`Missing ${expectedName} animation on ${routeName}`)
-      for (const animation of animations) {
-        animation.pause()
-        animation.currentTime = 0
+for (const prefix of ['', '/zh-hk', '/en']) for (const pageName of ['academics', 'honors', 'research', 'works', 'concerts']) {
+  const route = `${prefix}/${pageName}/`
+  test(`archive title rises once at the top and stays readable: ${route}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const rise: TitleRise = { starts: 0, duration: 0, finished: false, samples: [] }
+      Object.assign(window, { archiveTitleRise: rise })
+      const capture = (element: Element) => {
+        const style = getComputedStyle(element)
+        rise.samples.push({
+          offset: style.transform === 'none' ? 0 : new DOMMatrixReadOnly(style.transform).m42,
+          visible: style.visibility === 'visible' && style.opacity === '1',
+          y: window.scrollY,
+          hydrated: document.body.dataset.hydrated === 'true'
+        })
       }
-      const startStyle = getComputedStyle(element)
-      const startOffset = new DOMMatrixReadOnly(startStyle.transform).m42
-      const startOpacity = Number(startStyle.opacity)
+      document.addEventListener('animationstart', (event) => {
+        const target = event.target
+        if (event.animationName !== 'hero-title-rise' || !(target instanceof Element) || !target.matches('h1.hero-lyric')) return
+        rise.starts += 1
+        if (rise.starts !== 1) return
+        const animation = target.getAnimations().find(animation => (animation as CSSAnimation).animationName === event.animationName)
+        rise.duration = Number(animation?.effect?.getTiming().duration)
+        const frame = () => {
+          if (rise.finished) return
+          capture(target)
+          requestAnimationFrame(frame)
+        }
+        frame()
+      })
+      document.addEventListener('animationend', (event) => {
+        const target = event.target
+        if (event.animationName !== 'hero-title-rise' || !(target instanceof Element) || !target.matches('h1.hero-lyric')) return
+        capture(target)
+        rise.finished = true
+      })
+    })
 
-      for (const animation of animations) {
-        animation.currentTime = 240
+    const readRise = () => page.evaluate(() => (window as Window & { archiveTitleRise?: TitleRise }).archiveTitleRise)
+    const observeBeforeTakeover = route === '/en/research/'
+    let releaseEntry: (() => void) | undefined
+    if (observeBeforeTakeover) {
+      const entryGate = new Promise<void>((resolve) => { releaseEntry = resolve })
+      await page.route(/\/assets\/vue\/main-[^/]+\.js$/u, async (entry) => {
+        await entryGate
+        await entry.continue()
+      })
+    }
+    try {
+      await page.goto(route, { waitUntil: 'commit' })
+      if (observeBeforeTakeover) {
+        await expect.poll(async () => (await readRise())?.samples.filter(sample => !sample.hydrated).length)
+          .toBeGreaterThanOrEqual(2)
       }
-      const midStyle = getComputedStyle(element)
-      const midOffset = new DOMMatrixReadOnly(midStyle.transform).m42
-      const midOpacity = Number(midStyle.opacity)
+    } finally {
+      releaseEntry?.()
+    }
+    await waitForHydration(page)
+    const heading = page.locator('h1.hero-title.hero-lyric')
+    await expect.poll(async () => (await readRise())?.finished).toBe(true)
+    const rise = (await readRise())!
+    expect(rise.starts).toBe(1)
+    expect(rise.duration).toBeGreaterThanOrEqual(600)
+    expect(rise.duration).toBeLessThanOrEqual(800)
+    expect(rise.samples.at(-1)?.offset).toBeCloseTo(0, 1)
+    expect(rise.samples.every(sample => sample.visible && sample.y === 0)).toBe(true)
+    expect(rise.samples.slice(1).every((sample, index) => sample.offset <= rise.samples[index]!.offset + .25)).toBe(true)
+    await expect(heading).toHaveClass(/revealed/u)
 
-      for (const animation of animations) {
-        animation.play()
+    const offsets = await heading.evaluate((element) => {
+      const original = element.getAnimations().find(animation => (animation as CSSAnimation).animationName === 'hero-title-rise')
+      const effect = original?.effect
+      if (!(effect instanceof KeyframeEffect)) throw new Error('Missing CSS title keyframes')
+
+      // Sample the same CSS effect at fixed positions after the natural entrance.
+      // On busy runners the start and end notifications can arrive in one frame.
+      const timing = effect.getTiming()
+      const sample = new Animation(new KeyframeEffect(element, effect.getKeyframes(), timing), document.timeline)
+      const offset = () => {
+        const transform = getComputedStyle(element).transform
+        return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42
       }
-      return { startOffset, startOpacity, midOffset, midOpacity }
-    }, { expectedName: animationName, routeName: route })
-
-    expect(progression.startOpacity, `${route} initial opacity`).toBe(1)
-    expect(progression.midOpacity, `${route} mid-animation opacity`).toBe(1)
-    expect(progression.startOffset, `${route} starts with positive rise offset`).toBeGreaterThanOrEqual(10)
-    expect(progression.startOffset, `${route} bounded rise distance`).toBeLessThanOrEqual(16)
-    expect(progression.midOffset, `${route} moves smoothly toward 0`).toBeGreaterThan(0)
-    expect(progression.midOffset, `${route} advances compared to frame 0`).toBeLessThan(progression.startOffset)
-    await expect.poll(() => locator.evaluate(settled), { message: `${route} title settles cleanly` }).toBe(true)
+      try {
+        sample.currentTime = 0
+        const start = offset()
+        sample.currentTime = Number(timing.duration) / 2
+        return { start, middle: offset() }
+      } finally {
+        sample.cancel()
+      }
+    })
+    expect(offsets.start).toBeGreaterThanOrEqual(10)
+    expect(offsets.start).toBeLessThanOrEqual(16)
+    expect(offsets.middle).toBeGreaterThan(0)
+    expect(offsets.middle).toBeLessThan(offsets.start)
 
     await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' }))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
-    expect(await locator.evaluate(settled), `${route} stays settled after scroll-back`).toBe(true)
-  }
-
-  for (const route of ['/academics/', '/honors/', '/research/', '/works/', '/concerts/', '/zh-hk/concerts/']) {
-    await page.goto(route)
-    await waitForHydration(page)
-    const heading = page.locator('h1.hero-title')
-    await expect(heading).toHaveCSS('animation-name', 'hero-title-rise')
-    await expect(heading).toHaveCSS('animation-iteration-count', '1')
-    await expect(heading.locator('.lyric-char').first()).toHaveCSS('opacity', '1')
-    await expect(heading.locator('.lyric-char').last()).toHaveCSS('opacity', '1')
-    await measureRiseProgression(heading, 'hero-title-rise', route)
-  }
-
-  for (const route of ['/en/academics/', '/en/honors/', '/en/research/', '/en/works/', '/en/concerts/']) {
-    await page.goto(route)
-    await waitForHydration(page)
-    const heading = page.locator('h1.hero-title')
-    await expect(heading).toHaveCSS('animation-name', 'hero-title-rise')
-    await expect(heading).toHaveCSS('animation-iteration-count', '1')
-    await measureRiseProgression(heading, 'hero-title-rise', route)
-  }
-
-})
+    await expect(heading).toHaveCSS('transform', /^(none|matrix\(1, 0, 0, 1, 0, 0\))$/u)
+    expect((await readRise())?.starts).toBe(1)
+  })
+}
 
 test('major section headings enter once on viewport entry and stay settled when scrolling back', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 600 })
@@ -822,33 +818,66 @@ test('major section headings enter once on viewport entry and stay settled when 
   await expect(heading).toHaveCSS('transform', 'none')
 })
 
-test('reduced motion removes the title rise', async ({ page }) => {
+test('reduced motion keeps the home title static', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/en/honors/')
-  await waitForHydration(page)
-
-  const heading = page.locator('h1.hero-title')
-  await expect(heading).toHaveCSS('animation-name', 'none')
-  await expect(heading).toHaveCSS('transform', 'none')
-
   await page.goto('/')
   await waitForHydration(page)
   await expect(page.locator('.home-hero-typewriter')).toHaveCSS('animation-name', 'none')
 })
 
-test('hash arrival keeps the archive heading and epigraph readable', async ({ page }) => {
+test('hash arrival keeps the archive lyric heading readable', async ({ page }) => {
   await page.goto('/en/research/#fishfreshnet-v2', { waitUntil: 'domcontentloaded' })
+  await waitForHydration(page)
   await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', 'ready')
 
   const heading = page.locator('h1.hero-title')
-  await expect(heading).toHaveText('Research')
+  await expect(heading).toHaveText('You share this imperfect dream with me')
+  await expect(heading).toHaveAccessibleName('Research · You share this imperfect dream with me')
   await expect(heading).toHaveCSS('opacity', '1')
-  await expect(page.locator('.hero-epigraph')).toHaveText('You share this imperfect dream with me')
 
   const target = page.locator('#fishfreshnet-v2')
   await expect(target).toHaveClass(/revealed/)
   await expect.poll(() => target.evaluate((element) => Number.parseFloat(getComputedStyle(element).opacity))).toBe(1)
   await expect.poll(() => target.evaluate((element) => getComputedStyle(element).transform)).toBe('none')
+})
+
+async function skipToMainByKeyboard(page: Page, browserName: string) {
+  const skipLink = page.getByRole('link', { name: 'Skip to main content' })
+  // Playwright WebKit uses the default keyboard setting that skips links when tabbing.
+  if (browserName === 'webkit') await skipLink.focus()
+  else await page.keyboard.press('Tab')
+  await expect(skipLink).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('main')).toBeFocused()
+}
+
+test('the Honors filter responds to keyboard navigation during page arrival', async ({ page, browserName }) => {
+  await page.goto('/en/honors/', { waitUntil: 'domcontentloaded' })
+  await waitForHydration(page)
+  await skipToMainByKeyboard(page, browserName)
+
+  const filters = page.getByRole('group', { name: 'Filter honors by competition scope' })
+  await page.keyboard.press('Tab')
+  await expect(filters.getByRole('button', { name: /^All\b/u })).toBeFocused()
+  await page.keyboard.press('Tab')
+  const international = filters.getByRole('button', { name: /^International\b/u })
+  await expect(international).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect(international).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('the Research methodology responds to keyboard navigation during page arrival', async ({ page, browserName }) => {
+  await page.goto('/en/research/', { waitUntil: 'domcontentloaded' })
+  await waitForHydration(page)
+  await skipToMainByKeyboard(page, browserName)
+
+  const main = page.getByRole('main')
+  const methodology = main.locator('summary.method-toggle').first()
+  await page.keyboard.press('Tab')
+  await expect(methodology).toBeFocused()
+  await expect(main.locator('.tl-item').first()).toHaveCSS('opacity', '1')
+  await page.keyboard.press('Enter')
+  await expect(main.locator('details.tl-method').first()).toHaveAttribute('open', '')
 })
 
 test('scrolling to the document end reveals the footer and all remaining content', async ({ page }) => {
