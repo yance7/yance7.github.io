@@ -357,7 +357,6 @@ html[data-locale='en'] .section-copy {
 .lb-error { position: relative; z-index: 3; display: grid; gap: 10px; justify-items: center; color: var(--text-secondary); }
 .lb-error p { margin: 0; }
 .lb-retry { min-height: var(--control-height-sm); }
-.copy-error { display: block; margin-top: 6px; color: var(--text-accent); font-size: var(--text-xs); }
 @keyframes spin { to { transform: rotate(360deg) } }
 
 /* ===== 彩蛋 · 音符雨 ===== */

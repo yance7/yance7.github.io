@@ -94,6 +94,7 @@ test('research methodology disclosure and proof links are reachable', async ({ p
 })
 
 test('copy citation uses one explicit control system in both themes', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => {
     const state = window as Window & { __copyWrites?: number }
     state.__copyWrites = 0
@@ -109,7 +110,8 @@ test('copy citation uses one explicit control system in both themes', async ({ p
     await page.goto('/research/')
     await page.evaluate((value) => localStorage.setItem('yance-theme', value), theme)
     await page.reload()
-    const button = page.locator('.copy-citation').first()
+    const paper = page.locator('#fishfreshnet-v1')
+    const button = paper.getByRole('button', { name: '复制引用' })
     await expect(button).toBeVisible()
     await expect(button).toBeEnabled()
     const appearance = await button.evaluate((element) => {
@@ -119,11 +121,10 @@ test('copy citation uses one explicit control system in both themes', async ({ p
     expect(appearance.background).not.toBe('rgba(0, 0, 0, 0)')
     expect(appearance.border).toBe('solid')
     expect(parseFloat(appearance.radius)).toBeGreaterThan(10)
-    await button.evaluate((element) => {
-      for (let i = 0; i < 8; i += 1) (element as HTMLButtonElement).click()
-    })
-    await expect(button).toHaveAttribute('data-state', 'success')
-    await expect(button.locator('.copy-label')).toHaveText('已复制')
+    await button.click()
+    await paper.getByRole('group', { name: '复制引用' }).getByRole('button', { name: 'BibTeX' }).click()
+    await expect(paper.getByRole('status')).toHaveText('已复制')
+    await expect(button).toBeFocused()
     expect(await page.evaluate(() => (window as Window & { __copyWrites?: number }).__copyWrites)).toBe(1)
   }
 })
@@ -263,23 +264,41 @@ test('academics current AP courses show that no score is available yet', async (
   await expect(pendingRow.locator('.ap-badge')).toHaveText('—')
 })
 
-test('copy citation cleans up its textarea when the legacy copy command throws', async ({ page }) => {
+test('copy citation restores focus and retries after both clipboard methods fail', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, get: () => undefined })
-    Object.defineProperty(document, 'execCommand', { configurable: true, value: () => { throw new Error('copy unavailable') } })
+    let attempts = 0
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async () => { throw new DOMException('Clipboard permission denied', 'NotAllowedError') }
+      }
+    })
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: (command: string) => {
+        if (command !== 'copy') return false
+        attempts += 1
+        if (attempts === 1) throw new Error('copy unavailable')
+        return true
+      }
+    })
   })
-  await page.goto('/research/')
+  await page.goto('/en/research/')
   await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'ready')
-  await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', 'ready')
-
-  const button = page.locator('.copy-citation').first()
-  await button.scrollIntoViewIfNeeded()
-  const item = button.locator('xpath=ancestor::article')
-  await expect(item).toHaveClass(/revealed/)
-  await expect(item).toHaveCSS('opacity', '1')
-  await expect(item).toHaveCSS('transform', 'none')
+  const paper = page.locator('#fishfreshnet-v1')
+  const button = paper.getByRole('button', { name: 'Copy citation' })
+  const option = paper.getByRole('group', { name: 'Copy citation' }).getByRole('button', { name: 'BibTeX' })
+  const status = paper.getByRole('status')
   await button.click()
+  await option.click()
+  await expect(status).toHaveText('Copy failed. Retry.')
+  await expect(button).toBeFocused()
+  await expect(page.locator('textarea')).toHaveCount(0)
 
-  await expect(page.locator('.copy-citation').first()).toHaveAttribute('data-state', 'error')
+  await button.click()
+  await option.click()
+  await expect(status).toHaveText('Copied')
+  await expect(button).toBeFocused()
   await expect(page.locator('textarea')).toHaveCount(0)
 })

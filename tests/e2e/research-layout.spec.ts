@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { citationExpectations } from '../fixtures/research-citations'
 
 const routes = [
   { name: 'zh-CN', path: '/research/' },
@@ -22,33 +23,49 @@ test('research reading state preserves the revealed timeline geometry', async ({
   await expect(item).toHaveCSS('transform', 'none')
 })
 
-test('research copy citation works from the keyboard', async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'clipboard', {
-      configurable: true,
-      value: {
-        writeText: async () => {
-          const state = window as Window & { __copyWrites?: number }
-          state.__copyWrites = (state.__copyWrites ?? 0) + 1
-        }
-      }
-    })
-  })
-  await page.goto('/research/')
-  await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'ready')
+test('research citation disclosure follows Tab order and returns focus on Escape', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/en/research/')
 
-  const button = page.locator('.copy-citation').first()
-  await expect(button).toBeEnabled()
-  let focused = false
-  for (let step = 0; step < 160 && !focused; step += 1) {
-    await page.keyboard.press('Tab')
-    focused = await page.evaluate(() => document.activeElement?.classList.contains('copy-citation') ?? false)
-  }
-  expect(focused, 'the copy citation control receives keyboard focus').toBe(true)
+  const item = page.locator('#fishfreshnet-v1')
+  const trigger = item.getByRole('button', { name: 'Copy citation' })
+  const formats = item.getByRole('group', { name: 'Copy citation' })
+  const paperLink = item.getByRole('link', { name: /Read paper/ })
+  await expect(trigger).toBeEnabled()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await item.locator('.tl-actions').evaluate(actions => {
+    // An explicit destination follows the native links, which WebKit may skip with Tab.
+    const field = document.createElement('input')
+    field.setAttribute('aria-label', 'Next field after citation actions')
+    actions.appendChild(field)
+  })
+  await item.locator('.tl-method > summary').focus()
+  await page.keyboard.press('Tab')
+  await expect(trigger).toBeFocused()
+  await page.keyboard.press('Tab')
+  const nextTabTarget = await page.evaluateHandle(() => document.activeElement)
+  await expect(trigger).not.toBeFocused()
+  await trigger.focus()
 
   await page.keyboard.press('Enter')
-  await expect(button).toHaveAttribute('data-state', 'success')
-  expect(await page.evaluate(() => (window as Window & { __copyWrites?: number }).__copyWrites)).toBe(1)
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  await expect(trigger).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(formats.getByRole('button', { name: 'APA 7' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(formats).toBeHidden()
+  await expect(trigger).toBeFocused()
+
+  await page.keyboard.press('Space')
+  for (const { label } of citationExpectations[0].formats) {
+    await page.keyboard.press('Tab')
+    await expect(formats.getByRole('button', { name: label, exact: true })).toBeFocused()
+  }
+  await page.keyboard.press('Tab')
+  await expect.poll(() => page.evaluate(target => target === document.activeElement, nextTabTarget)).toBe(true)
+  await expect(formats).toBeHidden()
+  await paperLink.focus()
+  await expect(paperLink).toBeFocused()
 })
 
 const viewports = [
@@ -174,105 +191,156 @@ for (const route of routes) {
   }
 }
 
-const citationPapers = [
-  { id: 'fishfreshnet-v1', citationStart: '@INPROCEEDINGS{11605650', toggleKey: 'Enter' },
-  { id: 'corn-growth', citationStart: '@article{bioconf202623702029', toggleKey: 'Space' }
-] as const
-const citationViewports = [
-  { name: 'mobile', width: 390, height: 844 },
-  { name: 'desktop', width: 1440, height: 1000 }
-] as const
+test.describe('research citations pasted from the browser clipboard', () => {
+  test.describe.configure({ mode: 'serial' })
 
-for (const paper of citationPapers) {
-  for (const viewport of citationViewports) {
-    test(`Research citation panel keeps full width and stable actions: ${paper.id} ${viewport.name}`, async ({ page }) => {
-      await expectResearchReady(page, '/research/', viewport.width, viewport.height)
-
-      const item = page.locator(`#${paper.id}`)
-      await item.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }))
-      await expect(item).toHaveClass(/revealed/)
-      await expect(item).toHaveCSS('transform', 'none')
-      await page.evaluate(() => new Promise<void>((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-      }))
-      const actions = item.locator('.tl-actions')
-      const button = actions.locator('.copy-citation')
-      await expect(button).toHaveCount(1)
-      await expect(actions.locator('.citation-source')).toHaveCount(0)
-
-      const before = await actions.evaluate((element) => {
-        const rect = element.getBoundingClientRect()
-        const itemRect = element.closest('.tl-item')!.getBoundingClientRect()
-        return { height: rect.height, left: rect.left, top: rect.top - itemRect.top, width: rect.width }
+  for (const { id, formats } of citationExpectations) {
+    test('pastes all five citation formats exactly for ' + id, async ({ page, context, browserName }) => {
+      test.skip(browserName !== 'chromium', 'Playwright grants clipboard permissions in this project on Chromium')
+      await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.goto('/en/research/')
+      const item = page.locator('#' + id)
+      const trigger = item.getByRole('button', { name: 'Copy citation' })
+      const choices = item.getByRole('group', { name: 'Copy citation' })
+      const status = item.getByRole('status')
+      await expect(trigger).toBeEnabled()
+      await page.evaluate(() => {
+        const field = document.createElement('textarea')
+        field.setAttribute('aria-label', 'Verify pasted citation')
+        field.style.position = 'fixed'
+        field.style.insetInlineEnd = '12px'
+        field.style.insetBlockEnd = '12px'
+        field.addEventListener('paste', event => {
+          const html = event.clipboardData?.getData('text/html') ?? ''
+          const fragment = new DOMParser().parseFromString(html, 'text/html')
+          field.dataset.italic = [...fragment.querySelectorAll('i, em')].map(element => element.textContent).join('')
+        })
+        document.body.appendChild(field)
       })
+      const pasteField = page.getByRole('textbox', { name: 'Verify pasted citation' })
 
-      const summary = item.locator('.citation-source summary')
-      await summary.focus()
-      await expect(summary).toBeFocused()
-      await page.keyboard.press(paper.toggleKey)
-      await expect(item.locator('.citation-source')).toHaveAttribute('open', '')
-      await expect(item.locator('.citation-source pre')).toBeVisible()
-      await expect(item.locator('.citation-source pre')).toContainText(paper.citationStart)
-      await page.evaluate(() => new Promise<void>((resolve) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-      }))
-
-      const geometry = await item.evaluate((element) => {
-        const body = element.querySelector<HTMLElement>('.tl-body')!
-        const source = element.querySelector<HTMLElement>('.citation-source')!
-        const pre = source.querySelector('pre')!
-        const actions = element.querySelector<HTMLElement>('.tl-actions')!
-        const doi = element.querySelector<HTMLElement>('.tl-doi')
-        const bodyStyle = getComputedStyle(body)
-        const preStyle = getComputedStyle(pre)
-        const bodyRect = body.getBoundingClientRect()
-        const itemRect = element.getBoundingClientRect()
-        const sourceRect = source.getBoundingClientRect()
-        const actionsRect = actions.getBoundingClientRect()
-        const doiRect = doi?.getBoundingClientRect()
-        const overlaps = (left: DOMRect, right: DOMRect) => (
-          left.left < right.right - .5
-          && right.left < left.right - .5
-          && left.top < right.bottom - .5
-          && right.top < left.bottom - .5
-        )
-
-        return {
-          actionsAfter: {
-            height: actionsRect.height,
-            left: actionsRect.left,
-            top: actionsRect.top - itemRect.top,
-            width: actionsRect.width
-          },
-          bodyContentLeft: bodyRect.left + Number.parseFloat(bodyStyle.paddingLeft),
-          bodyContentWidth: body.clientWidth - Number.parseFloat(bodyStyle.paddingLeft) - Number.parseFloat(bodyStyle.paddingRight),
-          documentWidth: document.documentElement.scrollWidth,
-          doiActionsOverlap: doiRect ? overlaps(doiRect, actionsRect) : false,
-          preMaxHeight: preStyle.maxHeight,
-          preOverflowY: preStyle.overflowY,
-          preVisible: preStyle.display !== 'none' && preStyle.visibility !== 'hidden' && pre.getBoundingClientRect().height > 0,
-          preWidth: pre.getBoundingClientRect().width,
-          sourceLeft: sourceRect.left,
-          sourceWidth: sourceRect.width,
-          viewportWidth: window.innerWidth
-        }
-      })
-
-      expect(geometry.documentWidth, `${paper.id} ${viewport.name} overflow`).toBeLessThanOrEqual(geometry.viewportWidth + 1)
-      expect(geometry.preVisible).toBe(true)
-      expect(geometry.preMaxHeight).toBe('256px')
-      expect(geometry.preOverflowY).toBe('auto')
-      expect(Math.abs(geometry.sourceWidth - geometry.bodyContentWidth), `${paper.id} ${viewport.name} source width`).toBeLessThanOrEqual(1)
-      expect(Math.abs(geometry.sourceLeft - geometry.bodyContentLeft), `${paper.id} ${viewport.name} source left`).toBeLessThanOrEqual(1)
-      expect(geometry.preWidth, `${paper.id} ${viewport.name} pre width`).toBeLessThanOrEqual(geometry.sourceWidth + 1)
-      expect(geometry.doiActionsOverlap, `${paper.id} ${viewport.name} DOI overlap`).toBe(false)
-      expect(Math.abs(geometry.actionsAfter.width - before.width), `${paper.id} ${viewport.name} actions width`).toBeLessThanOrEqual(1)
-      expect(Math.abs(geometry.actionsAfter.height - before.height), `${paper.id} ${viewport.name} actions height`).toBeLessThanOrEqual(1)
-      expect(Math.abs(geometry.actionsAfter.left - before.left), `${paper.id} ${viewport.name} actions left`).toBeLessThanOrEqual(1)
-      expect(Math.abs(geometry.actionsAfter.top - before.top), `${paper.id} ${viewport.name} actions top`).toBeLessThanOrEqual(1)
+      for (const format of formats) {
+        await trigger.click()
+        await choices.getByRole('button', { name: format.label, exact: true }).click()
+        await expect(choices).toBeHidden()
+        await expect(trigger).toBeFocused()
+        await expect(status).toHaveText('Copied')
+        await expect(status).toHaveAttribute('aria-live', 'polite')
+        await pasteField.fill('')
+        await page.keyboard.press('ControlOrMeta+V')
+        await expect(pasteField, format.label).toHaveValue(format.text)
+        if ('italic' in format) await expect(pasteField).toHaveAttribute('data-italic', format.italic)
+      }
     })
   }
+})
+
+test('research citation disclosure leaves focus on an outside pointer target', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/en/research/')
+  const paper = page.locator('#corn-growth')
+  const trigger = paper.getByRole('button', { name: 'Copy citation' })
+  const formats = paper.getByRole('group', { name: 'Copy citation' })
+  await expect(trigger).toBeEnabled()
+  await page.evaluate(() => {
+    const target = document.createElement('input')
+    target.setAttribute('aria-label', 'Outside citation control')
+    target.style.cssText = 'position: fixed; inset-inline-end: 12px; inset-block-end: 12px; z-index: 100'
+    document.body.appendChild(target)
+  })
+  const outside = page.getByRole('textbox', { name: 'Outside citation control' })
+  await trigger.click()
+  await expect(formats).toBeVisible()
+  await outside.click()
+  await expect(formats).toBeHidden()
+  await expect(outside).toBeFocused()
+})
+
+async function researchActionGeometry(page: Page, id: string) {
+  return page.locator('#' + id).evaluate(item => {
+    const origin = item.getBoundingClientRect()
+    return [...item.querySelectorAll('.tl-actions > a, .copy-citation')].map(element => {
+      const box = element.getBoundingClientRect()
+      return { left: box.left - origin.left, top: box.top - origin.top, width: box.width, height: box.height }
+    })
+  })
 }
+
+for (const width of [320, 1440]) {
+  test('research citation panel fits the lower viewport edge at ' + width + 'px', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true, value: { writeText: async () => undefined }
+      })
+    })
+    await expectResearchReady(page, '/en/research/', width, 480)
+    const item = page.locator('#corn-growth')
+    const trigger = item.getByRole('button', { name: 'Copy citation' })
+    const formats = item.getByRole('group', { name: 'Copy citation' })
+    await expect(trigger).toBeEnabled()
+    await page.evaluate(() => document.fonts.ready)
+    await trigger.evaluate(button => {
+      window.scrollBy({ top: button.getBoundingClientRect().bottom - window.innerHeight + 24, behavior: 'instant' })
+    })
+    const before = await researchActionGeometry(page, 'corn-growth')
+
+    await trigger.click()
+    await expect(formats).toBeVisible()
+    const geometry = await formats.evaluate((element) => {
+      const panel = element.getBoundingClientRect()
+      const anchor = element.parentElement!.querySelector('button')!.getBoundingClientRect()
+      return {
+        left: panel.left,
+        right: panel.right,
+        top: panel.top,
+        bottom: panel.bottom,
+        anchorTop: anchor.top,
+        documentWidth: document.documentElement.scrollWidth,
+        viewportWidth: document.documentElement.clientWidth
+      }
+    })
+    expect(geometry.left).toBeGreaterThanOrEqual(0)
+    expect(geometry.top).toBeGreaterThanOrEqual(0)
+    expect(geometry.right).toBeLessThanOrEqual(geometry.viewportWidth)
+    expect(geometry.bottom).toBeLessThan(geometry.anchorTop)
+    expect(geometry.documentWidth).toBeLessThanOrEqual(geometry.viewportWidth)
+    expect(await researchActionGeometry(page, 'corn-growth')).toEqual(before)
+
+    await formats.getByRole('button', { name: 'BibTeX' }).click()
+    await expect(item.getByRole('status')).toHaveText('Copied')
+    await expect(trigger).toBeFocused()
+    expect(await researchActionGeometry(page, 'corn-growth')).toEqual(before)
+  })
+}
+
+test.describe('research citation touch controls', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } })
+
+  test('opens a localized group and selects a format from touch', async ({ page, browserName }) => {
+    test.skip(browserName === 'firefox', 'Playwright does not emulate touch in Firefox')
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true, value: { writeText: async () => undefined }
+      })
+    })
+    await page.goto('/zh-hk/research/')
+    const item = page.locator('#corn-growth')
+    const trigger = item.getByRole('button', { name: '複製引用' })
+    const choices = item.getByRole('group', { name: '複製引用' })
+    await expect(trigger).toBeEnabled()
+    await trigger.tap()
+    await expect(choices.getByRole('button')).toHaveCount(5)
+    const target = choices.getByRole('button', { name: 'GB/T 7714-2025' })
+    expect(await target.evaluate(button => button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44)
+    await target.tap()
+    await expect(choices).toBeHidden()
+    await expect(item.getByRole('status')).toHaveText('已複製')
+    await expect(trigger).toBeFocused()
+  })
+})
 
 test('Research mobile methodology disclosure remains explicit after layout balancing', async ({ page }) => {
   await expectResearchReady(page, '/research/', 390, 844)

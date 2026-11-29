@@ -8,9 +8,9 @@ const staticPages = [
   { key: 'works', path: '/works/', evidenceHref: 'https://fresheye.yance.me' }
 ]
 const locales = [
-  { prefix: '', key: 'zh-CN', notice: '核心内容与链接可直接浏览', fontName: 'zh-cn', citationLabel: '查看引用文本' },
-  { prefix: '/zh-hk', key: 'zh-HK', notice: '核心內容與連結可直接瀏覽', fontName: 'zh-hk', citationLabel: '查看引用文字' },
-  { prefix: '/en', key: 'en', notice: 'Core content and links remain available without JavaScript', fontName: 'en', citationLabel: 'View citation text' }
+  { prefix: '', key: 'zh-CN', notice: '核心内容与链接可直接浏览', fontName: 'zh-cn' },
+  { prefix: '/zh-hk', key: 'zh-HK', notice: '核心內容與連結可直接瀏覽', fontName: 'zh-hk' },
+  { prefix: '/en', key: 'en', notice: 'Core content and links remain available without JavaScript', fontName: 'en' }
 ]
 const routes = locales.flatMap(({ prefix, key, notice }) => staticPages.map(({ key: pageKey, path, evidenceHref }) => ({
   path: prefix ? `${prefix}${path}` : path,
@@ -169,16 +169,20 @@ test.describe('static page routes without JavaScript', () => {
     expect(accessibilityTree).toContain(methodologyText)
   })
 
-  for (const { prefix, key, citationLabel } of locales) {
-    test(`${key} citation text remains available for manual copying without JavaScript`, async ({ page }) => {
+  for (const { prefix, key } of locales) {
+    test(`${key} published papers remain reachable without JavaScript`, async ({ page }) => {
       await page.goto(`${prefix}/research/`)
-      const citation = page.locator('.citation-source').first()
-
-      await expect(citation).toBeVisible()
-      await expect(citation.locator('summary')).toHaveText(citationLabel)
-      await citation.locator('summary').click()
-      await expect(citation.locator('pre')).toContainText('@INPROCEEDINGS{11605650')
-      await expect(page.locator('.copy-citation').first()).toBeDisabled()
+      await expect(page.locator('.citation-source')).toHaveCount(0)
+      await expect(page.locator('.tl-item pre')).toHaveCount(0)
+      for (const [id, href] of [
+        ['fishfreshnet-v1', 'https://ieeexplore.ieee.org/abstract/document/11605650'],
+        ['corn-growth', 'https://www.bio-conferences.org/articles/bioconf/abs/2026/30/bioconf_icbb2026_02029/bioconf_icbb2026_02029.html']
+      ]) {
+        const paper = page.locator('#' + id)
+        await expect(paper.locator('.copy-citation')).toBeDisabled()
+        await expect(paper.locator('.tl-actions a[href="' + href + '"]')).toBeVisible()
+        await expect(paper.locator('.citation-formats')).toBeHidden()
+      }
     })
   }
 
