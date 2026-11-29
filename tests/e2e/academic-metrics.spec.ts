@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { waitForHydration } from './helpers/hydration'
 
 const finalValues = ['4.0', '1560', '108', '8.0']
@@ -15,6 +15,131 @@ async function readMetrics(page: import('@playwright/test').Page) {
     values: [...document.querySelectorAll('.metric-card b')].map((element) => element.textContent ?? ''),
     ready: document.querySelector('.metric-strip')?.getAttribute('data-metrics-ready')
   }))
+}
+
+async function armMetricsBelowViewport(strip: Locator) {
+  const page = strip.page()
+  await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/u)
+  await page.evaluate(() => document.fonts.ready)
+  await strip.evaluate(element => {
+    const distance = element.getBoundingClientRect().top - window.innerHeight
+    window.scrollBy({ top: distance - 48, behavior: 'instant' })
+  })
+  await expect(strip).not.toBeInViewport()
+  await expect(strip.locator('.metric-card b')).toHaveText(['0.0', '0', '0', '0.0'])
+}
+
+async function readScoreInkOffset(badge: Locator) {
+  const screenshot = await badge.page().screenshot()
+  return badge.evaluate(async (element, encoded) => {
+    const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0))
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+    const bounds = element.getBoundingClientRect()
+    const viewport = window.visualViewport
+    const viewportScale = bitmap.width / (viewport?.width ?? window.innerWidth)
+    // The screenshot starts at the visual viewport, which can move independently on zoomed phones.
+    const clipX = Math.round((bounds.left - (viewport?.offsetLeft ?? 0)) * viewportScale)
+    const clipY = Math.round((bounds.top - (viewport?.offsetTop ?? 0)) * viewportScale)
+    const width = Math.round(bounds.width * viewportScale)
+    const height = Math.round(bounds.height * viewportScale)
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')!
+    context.drawImage(bitmap, clipX, clipY, width, height, 0, 0, width, height)
+    bitmap.close()
+
+    const { data } = context.getImageData(0, 0, width, height)
+    const style = getComputedStyle(element)
+    const colorChannels = (color: string) => color.match(/\d+/gu)!.slice(0, 3).map(Number)
+    const insetX = Math.floor(width * .24)
+    const insetY = Math.floor(height * .18)
+    const backgroundPixel = 4 * (insetY * width + insetX)
+    const background = data.slice(backgroundPixel, backgroundPixel + 3)
+    const contrastFromFill = (color: string) => colorChannels(color).map((value, index) => value - background[index]!)
+    const inkContrast = contrastFromFill(style.color)
+    const ringContrast = contrastFromFill(style.borderTopColor)
+    const fullContrast = inkContrast.reduce((sum, value) => sum + value ** 2, 0)
+    if (!fullContrast) throw new Error('The score ink and ring fill have the same color')
+    const pixelContrast = (x: number, y: number, colorDelta: number[]) => {
+      const pixel = 4 * (y * width + x)
+      return colorDelta.reduce((sum, value, channel) => sum + value * (data[pixel + channel]! - background[channel]!), 0)
+    }
+    let left = width
+    let right = -1
+    let top = height
+    let bottom = -1
+    // Sample inside the circle and isolate glyph ink by its contrast with the fill.
+    for (let y = insetY; y < height - insetY; y++) {
+      for (let x = insetX; x < width - insetX; x++) {
+        if (pixelContrast(x, y, inkContrast) < fullContrast * .35) continue
+        left = Math.min(left, x)
+        right = Math.max(right, x)
+        top = Math.min(top, y)
+        bottom = Math.max(bottom, y)
+      }
+    }
+    if (right < left) throw new Error('The score ring contains no detectable numeral ink')
+
+    const scale = bounds.width * viewportScale / (element as HTMLElement).offsetWidth
+    // Zoom and native painting can shift the ring inside the rounded screenshot crop.
+    // Read the stroke on opposite sides of the same image to locate the rendered center.
+    const strokeDepth = Math.ceil(3 * scale)
+    function ringCenter(axis: 'x' | 'y') {
+      const size = axis === 'x' ? width : height
+      const crossSize = axis === 'x' ? height : width
+      const middle = Math.floor(crossSize / 2)
+      const band = Math.floor(crossSize * .12)
+      function strokeStrength(position: number) {
+        let strength = 0
+        for (let cross = middle - band; cross <= middle + band; cross++) {
+          strength += axis === 'x'
+            ? pixelContrast(position, cross, ringContrast)
+            : pixelContrast(cross, position, ringContrast)
+        }
+        return strength
+      }
+      function strokeCenter(start: number, direction: number) {
+        const fill = strokeStrength(start + direction * (strokeDepth + 1))
+        let total = 0
+        let weightedPosition = 0
+        for (let offset = 0; offset < strokeDepth; offset++) {
+          const position = start + direction * offset
+          const strength = Math.max(0, strokeStrength(position) - fill)
+          total += strength
+          weightedPosition += (position + .5) * strength
+        }
+        if (!total) throw new Error(`The score ring stroke is not detectable on the ${axis} axis`)
+        return weightedPosition / total
+      }
+      return (strokeCenter(0, 1) + strokeCenter(size - 1, -1)) / 2
+    }
+    return {
+      x: ((left + right + 1) / 2 - ringCenter('x')) / scale,
+      y: ((top + bottom + 1) / 2 - ringCenter('y')) / scale
+    }
+  }, screenshot.toString('base64'))
+}
+
+for (const font of ['loaded', 'fallback'] as const) {
+  test(`English AP score ink stays centered with the ${font} font`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    if (font === 'fallback') {
+      await page.route(/\/assets\/vue\/(?:inter|noto-sans)[^/]*\.woff2$/u, route => route.abort())
+    }
+    await page.goto('/en/academics/#sec-ap-archive')
+    await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/u)
+    await page.evaluate(() => document.fonts.ready)
+
+    const badge = page.locator('.ap-row.done .ap-badge').first()
+    await expect(badge).toHaveText('5')
+    for (const zoom of [1, 1.25]) {
+      await page.evaluate(value => { document.documentElement.style.zoom = String(value) }, zoom)
+      await badge.scrollIntoViewIfNeeded()
+      const { x, y } = await readScoreInkOffset(badge)
+      expect(Math.hypot(x, y), `ink offset [${x}, ${y}] CSS px at ${zoom * 100}%`).toBeLessThanOrEqual(1.75)
+    }
+  })
 }
 
 test('academic metrics count up from zero when they enter the viewport and settle at the final values', async ({ page }) => {
@@ -39,6 +164,7 @@ test('academic metrics count up from zero when they enter the viewport and settl
   const apYear = page.locator('.ap-row small')
   const apBadgeBefore = await apBadge.textContent()
   const apYearsBefore = await apYear.allTextContents()
+  await armMetricsBelowViewport(strip)
   await expect(strip).toHaveAttribute('data-metrics-ready', 'true')
 
   // Screen readers get a stable final value even while the visual number is still zeroed.
@@ -240,9 +366,11 @@ test('academic metric count-up remains non-negative, bounded, and monotonic if i
   await page.goto('/en/academics/')
   await waitForHydration(page)
   const strip = page.locator('#sec-scoreboard .metric-strip')
+  await armMetricsBelowViewport(strip)
   await expect(strip).toHaveAttribute('data-metrics-ready', 'true')
 
   await strip.scrollIntoViewIfNeeded()
+  await expect(strip).toHaveAttribute('data-metrics-ready', 'false')
   await expect(strip).toHaveAttribute('data-metrics-ready', 'true')
   await expect(page.locator('#sec-scoreboard .metric-card b')).toHaveText(finalValues)
 

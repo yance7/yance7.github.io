@@ -2,6 +2,43 @@ import { devices, expect, test, type Page } from '@playwright/test'
 
 const sourceCoordinates = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12', '13']
 
+const allArchiveLocales = [
+  {
+    path: '/honors/',
+    titles: ['北京朝阳青少年金鹏科技论坛 · 二等奖', '北京朝阳青少年科技创新大赛 · 一等奖'],
+    regional: '省市级'
+  },
+  {
+    path: '/zh-hk/honors/',
+    titles: ['北京朝陽青少年金鵬科技論壇 · 二等獎', '北京朝陽青少年科技創新大賽 · 一等獎'],
+    regional: '省市級'
+  },
+  {
+    path: '/en/honors/',
+    titles: [
+      'Chaoyang Youth “Jinpeng” Science and Technology Forum · Second Prize',
+      'Chaoyang Youth Science and Technology Innovation Competition · First Prize'
+    ],
+    regional: 'Provincial & municipal'
+  }
+] as const
+
+for (const locale of allArchiveLocales) {
+  test(`${locale.path} lists each district-level honor once in All`, async ({ page }) => {
+    await page.goto(locale.path)
+    const archive = page.getByRole('main')
+    const honors = locale.titles.map(name => archive.getByRole('heading', { name, exact: true }))
+    await expect(archive.locator('.honor-card')).toHaveCount(13)
+    await expect(archive.locator('.honor-pending')).toHaveCount(0)
+    await expect(archive).not.toContainText(/待核[验驗]|to verify|for verification/iu)
+    for (const honor of honors) await expect(honor).toHaveCount(1)
+
+    await archive.getByRole('button', { name: `${locale.regional} 2`, exact: true }).click()
+    await expect(archive.locator('.honor-card')).toHaveCount(2)
+    for (const honor of honors) await expect(honor).toHaveCount(0)
+  })
+}
+
 async function settleHonorAnimations(page: Page) {
   await page.evaluate(async () => {
     const animations = [...document.querySelectorAll<HTMLElement>('.honor-card')]

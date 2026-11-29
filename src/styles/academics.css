@@ -1,13 +1,8 @@
-.scoreboard-note {
-  max-width: 58rem;
-  min-width: 0;
-  margin: var(--space-4) 0 0;
-  color: var(--dim);
-  font-size: var(--type-meta-size);
-  line-height: 1.65;
+/* When the scoreboard title wraps, keep each short Chinese clause intact. */
+#sec-scoreboard:lang(zh) .section-head h2 {
+  word-break: keep-all;
   overflow-wrap: anywhere;
 }
-.scoreboard-note strong { color: var(--gold-text); font-weight: 600; }
 
 /* ===== 学业 · AP 档案表 ===== */
 .ap-panel {
@@ -34,6 +29,7 @@
   transition: color var(--dur-fast);
 }
 .ap-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ap-row.pending .ap-main { grid-column: 2 / -1; }
 .ap-main strong,
 .ap-main small { overflow-wrap: break-word; }
 .ap-main strong { font-family: var(--font-editorial); font-size: 1.25rem; font-weight: 400; }
@@ -41,21 +37,17 @@
 .ap-badge {
   justify-self: end; width: 40px; height: 40px; display: grid; place-items: center;
   border-radius: 50%; border: 1px solid var(--line); background: var(--surface);
-  font-family: var(--font-editorial); font-size: 1.3rem; color: var(--gold);
+  /* The editorial serif's old-style 5 sits low in the ring. */
+  font-family: var(--font-interface); font-size: 1.3rem; line-height: 1;
+  font-variant-numeric: lining-nums tabular-nums; color: var(--gold);
+  /* Center the numeral ink within the fixed ring across loaded and fallback fonts. */
+  padding-block-start: 1.5px;
   transition: border-color var(--dur-base), box-shadow var(--dur-base);
 }
-.ap-row:hover .ap-badge { border-color: var(--line); box-shadow: none; }
-/* AP pending 状态 */
-.ap-row.pending .ap-badge {
-  border-style: dashed; color: var(--dim);
-  font-size: var(--text-xs); letter-spacing: .1em; font-family: var(--font-technical);
-}
-.ap-row.pending:hover .ap-badge { border-color: var(--dim); box-shadow: none; }
-
 @media (hover: hover) and (pointer: fine) {
   .ap-row:hover { background: var(--surface-hover); }
   .ap-row:hover .ap-no { color: var(--gold); }
-  .ap-row:not(.pending):hover .ap-badge {
+  .ap-row:hover .ap-badge {
     border-color: var(--gold);
   }
 }
@@ -69,8 +61,6 @@
 
 @media (hover: none), (pointer: coarse) {
   .ap-row:hover:not(:focus-visible) { background: var(--surface-strong); }
-  .ap-row:hover:not(:focus-visible) .ap-badge { border-color: var(--line); box-shadow: none; }
-  .ap-row.pending:hover:not(:focus-visible) .ap-badge { border-color: var(--dim); box-shadow: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

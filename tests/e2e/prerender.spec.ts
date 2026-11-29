@@ -760,6 +760,21 @@ test('pre-rendered content remains available when its page chunk fails', async (
   expect(await page.locator('body').getAttribute('data-hydrated')).toBeNull()
 })
 
+for (const { path, values } of [
+  { path: '/en/academics/', values: ['4.0', '1560', '108', '8.0'] },
+  { path: '/en/honors/', values: ['13', '5', '4', '2'] }
+]) {
+  test(`${path} metrics retain their final accessible values when the entry script fails`, async ({ page }) => {
+    await page.route(/\/assets\/vue\/main-[^/]+\.js$/u, route => route.abort('failed'))
+    await page.goto(path)
+
+    await expect(page.locator('.enhancement-notice')).toBeVisible()
+    const metrics = page.getByRole('main').locator('.metric-card')
+    await expect(metrics.locator('b[aria-hidden="true"]')).toHaveText(values)
+    await expect(metrics.locator('.sr-only')).toHaveText(values)
+  })
+}
+
 test('academic SSR metrics keep their final values while the page chunk is delayed and after hydration', async ({ page }) => {
   const finalValues = ['4.0', '1560', '108', '8.0']
   await page.addInitScript(() => {

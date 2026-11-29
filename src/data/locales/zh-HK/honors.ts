@@ -2,7 +2,7 @@ import type { HonorsLocaleCopy } from '../types.ts'
 
 export const honorsCopy = {
   categories: [{ key: 'all', label: '全部' }, { key: 'international', label: '國際' }, { key: 'national', label: '全國' }, { key: 'regional', label: '省市級' }],
-  scopeLabels: { international: '國際', national: '全國', regional: '省市級', pending: '待核驗' },
+  scopeLabels: { international: '國際', national: '全國', regional: '省市級' },
   statLabels: {
     all: { label: '項榮譽', note: '2025 — 2026' },
     international: { label: '國際', note: 'UKChO · BBO · USACO · TRAE' },
@@ -26,7 +26,6 @@ export const honorsCopy = {
   },
   sections: {
     milestones: { label: 'MILESTONES', title: '每一枚獎章，都是', accent: '向上的證據', copy: '獎項是座標，不是終點；真正重要的是仍然保持向上的慣性。' },
-    archive: { label: 'ARCHIVE', titleSuffix: '枚', accent: '座標', copy: '按時間倒序排列，按國際、全國與省市級歸類；區級記錄列入待核驗清單。' },
-    pending: { label: '待核驗', note: '賽事層級或來源待確認，保留在「全部」中。' }
+    archive: { label: 'ARCHIVE', titleSuffix: '枚', accent: '座標', copy: '按時間倒序排列，可按國際、全國與省市級賽事篩選。' }
   }
 } satisfies HonorsLocaleCopy

@@ -256,13 +256,6 @@ test('archive pages omit the visible last updated label', async ({ page }) => {
   }
 })
 
-test('academics current AP courses show that no score is available yet', async ({ page }) => {
-  await page.goto('/academics/')
-  const pendingRow = page.locator('.ap-row.pending').first()
-  await expect(pendingRow.locator('.ap-main small')).toContainText('当前课程 · 尚无成绩')
-  await expect(pendingRow.locator('.ap-badge')).toHaveText('—')
-})
-
 test('copy citation cleans up its textarea when the legacy copy command throws', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', { configurable: true, get: () => undefined })
