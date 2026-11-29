@@ -10,11 +10,11 @@ A quiet, content-first personal archive for academic work, research, selected pr
 
 [![Yance website preview](public/assets/images/social/og-card.png)](https://yance.me/)
 
-The site includes Home, Academics, Honors, Research, Works, and Concerts pages. It supports Simplified Chinese, Traditional Chinese, and English; light and dark themes; responsive layouts; keyboard access; and reduced-motion preferences.
+The site includes Home, Academics, Honors, Research, Works, Concerts, and Others. It supports Simplified Chinese, Traditional Chinese, and English, plus light and dark themes, responsive layouts, keyboard access, and reduced-motion preferences.
 
 ### Technology
 
-Vue 3, TypeScript, and Vite 8. The sitemap lists 18 localized routes: 15 are prerendered to static HTML at build time, while the 3 Concerts routes are client-rendered with a build-time no-JavaScript fallback. GitHub Actions publishes the generated site to GitHub Pages. The site has no runtime backend.
+Vue 3, TypeScript, and Vite 8. The sitemap lists 21 localized routes. The build prerenders 18 to static HTML and supplies a startup shell with a no-JavaScript fallback for each Concerts route. GitHub Actions publishes the static site to GitHub Pages.
 
 ### Run locally
 
@@ -55,11 +55,11 @@ The repository has no general reuse license. Public visibility does not grant pe
 
 [![Yance 网站预览](public/assets/images/social/og-card.png)](https://yance.me/)
 
-网站包含首页、学业、荣誉、研究、作品和演唱会页面，支持简体中文、繁体中文和英文，以及浅色与深色主题。布局适配桌面和手机，并支持键盘操作与减少动态效果偏好。
+网站包含首页、学业、荣誉、研究、作品、演唱会和其他页面，支持简体中文、繁体中文和英文，以及浅色与深色主题。布局适配桌面和手机，并支持键盘操作与减少动态效果偏好。
 
 ### 技术栈
 
-Vue 3、TypeScript 和 Vite 8。站点地图共 18 个本地化路由：其中 15 个在构建期预渲染为静态 HTML，演唱会 3 个路由由客户端渲染，并提供构建期无 JavaScript 降级内容。站点由 GitHub Actions 发布到 GitHub Pages；没有运行时后端。
+Vue 3、TypeScript 和 Vite 8。站点地图共 21 个本地化路由。构建时预渲染 18 个静态页面，为三语演唱会页面生成启动外壳和无 JavaScript 降级内容。静态站点由 GitHub Actions 发布到 GitHub Pages。
 
 ### 本地启动
 

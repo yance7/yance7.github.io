@@ -10,7 +10,8 @@ const contentDates = {
   honors: '2026-10-22',
   research: '2026-10-30',
   works: '2026-10-30',
-  concerts: '2026-09-21'
+  concerts: '2026-09-21',
+  others: '2026-11-29'
 } satisfies PageContentDates
 
 const localizedContentDates = {
@@ -34,7 +35,8 @@ describe('page content dates', () => {
         honors: { updatedAt: '2026-11-21' },
         research: { updatedAt: '2026-10-30' },
         works: { updatedAt: '2026-10-30' },
-        concerts: { updatedAt: '2026-10-31' }
+        concerts: { updatedAt: '2026-10-31' },
+        others: { updatedAt: '2026-11-29' }
       })
     }
   })
@@ -94,7 +96,7 @@ describe('page content dates', () => {
 })
 
 describe('sitemap serialization', () => {
-  it('is stable and emits exactly the 18 canonical locale/page URLs with four alternates', () => {
+  it('is stable and emits 21 canonical locale/page URLs with four alternates', () => {
     const metadata = derivePageMetadata(contentDates, {
       ...localizedContentDates,
       en: { ...localizedContentDates.en, academics: '2026-10-31' }
@@ -104,8 +106,8 @@ describe('sitemap serialization', () => {
     const blocks = urlBlocks(first)
 
     expect(first).toBe(second)
-    expect(blocks).toHaveLength(18)
-    expect((first.match(/<xhtml:link/g) ?? [])).toHaveLength(72)
+    expect(blocks).toHaveLength(21)
+    expect((first.match(/<xhtml:link/g) ?? [])).toHaveLength(84)
     expect(first).not.toContain('/404')
     expect(first).not.toContain('.html')
     expect(first).not.toContain('/dist/')

@@ -8,7 +8,8 @@ const routes = [
   '/en/honors/',
   '/en/research/',
   '/en/works/',
-  '/en/concerts/'
+  '/en/concerts/',
+  '/en/others/'
 ] as const
 
 for (const width of [320, 390, 768, 1440]) for (const theme of ['light', 'dark']) {

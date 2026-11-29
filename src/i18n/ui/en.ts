@@ -17,6 +17,14 @@ export const enMessages = {
   poster: { loading: 'Loading poster', failed: 'Preview unavailable', retry: 'Retry image', original: 'Open original image' },
   empty: { honors: 'There are no records in this category yet.', viewAll: 'View all', works: 'Projects are being organized. Please check back later.', concerts: 'There are no concert records yet.', selectedWork: 'Selected work is being organized. Explore the archive for more.' },
   status: { active: 'Active', published: 'Published', completed: 'Completed', deployed: 'Deployed', 'open-source': 'Open source', planned: 'Planned', archived: 'Archived' },
+  woodenFish: {
+    title: 'Wooden fish',
+    strike: 'Strike the wooden fish',
+    count: 'Strikes',
+    mute: 'Mute',
+    noScript: 'Enable JavaScript to strike the wooden fish and count each hit.',
+    unavailable: 'Audio is unavailable. Strikes still count.'
+  },
   page: {
     home: {
       kicker: 'PERSONAL ARCHIVE / BEIJING · 2026',
@@ -41,6 +49,7 @@ export const enMessages = {
     honors: { kicker: 'HONORS', title: 'Step by step, I keep climbing', copy: 'Awards mark the route; the more useful signal is the habit of continuing upward.' },
     research: { kicker: 'RESEARCH', title: 'You share this imperfect dream with me', copy: 'From smart agriculture to explainable AI, I turn models into tools that people can open and use.' },
     works: { kicker: 'WORKS', title: 'Little by little, I learned that effort can lead to success', copy: 'Three evolving project worlds showing how ideas leave the page and become products or open learning resources.' },
-    concerts: { kicker: 'CONCERTS', title: 'Fate brought us together beyond this restless world', copy: 'Concerts, posters, and the nights when light and a shared chorus changed the scale of the world.' }
+    concerts: { kicker: 'CONCERTS', title: 'Fate brought us together beyond this restless world', copy: 'Concerts, posters, and the nights when light and a shared chorus changed the scale of the world.' },
+    others: { kicker: 'Interactive', title: 'Others', copy: 'Play the wooden fish and count each strike.' }
   }
 } satisfies UiMessages

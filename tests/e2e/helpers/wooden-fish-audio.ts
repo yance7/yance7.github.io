@@ -1,0 +1,112 @@
+import type { Page } from '@playwright/test'
+
+interface StrikeGesture {
+  trusted: boolean
+  active: boolean | null
+}
+
+interface AudioEvidence {
+  supported: boolean
+  startupActive: boolean | null
+  initialAudio: { contexts: number; starts: number } | null
+  clicks: StrikeGesture[]
+  touchEnds: number
+  repeatKeys: string[]
+  constructors: (StrikeGesture | null)[]
+  resumes: (StrikeGesture | null)[]
+  starts: { state: AudioContextState; duration: number; at: number; peak: number }[]
+}
+
+interface InstrumentedWindow extends Window {
+  woodenFishEvidence: AudioEvidence
+  suspendWoodenFishAudio?: () => Promise<void>
+}
+
+function installProbe() {
+  const instrumented = window as unknown as InstrumentedWindow
+  const audioWindow = window as typeof window & { webkitAudioContext?: typeof AudioContext }
+  const native = audioWindow.AudioContext ?? audioWindow.webkitAudioContext
+  const evidence: AudioEvidence = {
+    supported: Boolean(native),
+    startupActive: navigator.userActivation?.isActive ?? null,
+    initialAudio: null,
+    clicks: [],
+    touchEnds: 0,
+    repeatKeys: [],
+    constructors: [],
+    resumes: [],
+    starts: []
+  }
+  instrumented.woodenFishEvidence = evidence
+  let activeGesture: StrikeGesture | null = null
+
+  const isStrike = (event: Event) => event.target instanceof Element && Boolean(event.target.closest('.wooden-fish-strike'))
+  document.addEventListener('click', event => {
+    if (!isStrike(event)) return
+    evidence.initialAudio ??= { contexts: evidence.constructors.length, starts: evidence.starts.length }
+    activeGesture = { trusted: event.isTrusted, active: navigator.userActivation?.isActive ?? null }
+    evidence.clicks.push(activeGesture)
+  }, true)
+  document.addEventListener('click', () => { activeGesture = null })
+  document.addEventListener('keydown', event => {
+    if (isStrike(event) && event.isTrusted && event.repeat) evidence.repeatKeys.push(event.key)
+  }, true)
+  document.addEventListener('touchend', event => {
+    if (isStrike(event) && event.isTrusted) evidence.touchEnds += 1
+  }, true)
+
+  if (!native) return
+
+  class ObservedContext extends native {
+    private readonly analyser = this.createAnalyser()
+
+    constructor() {
+      super()
+      this.analyser.fftSize = 32768
+      this.analyser.connect(super.destination)
+      instrumented.suspendWoodenFishAudio = () => this.suspend()
+      evidence.constructors.push(activeGesture)
+    }
+
+    // Route the native graph through an analyser before the hardware destination.
+    get destination() { return this.analyser as unknown as AudioDestinationNode }
+
+    resume() {
+      evidence.resumes.push(activeGesture)
+      return super.resume()
+    }
+
+    createBufferSource() {
+      const source = super.createBufferSource()
+      const start = source.start.bind(source)
+      source.start = (...args: Parameters<typeof source.start>) => {
+        start(...args)
+        const strike = { state: this.state, duration: source.buffer?.duration ?? 0, at: this.currentTime, peak: 0 }
+        evidence.starts.push(strike)
+        const samples = new Float32Array(this.analyser.fftSize)
+        const measure = () => {
+          this.analyser.getFloatTimeDomainData(samples)
+          strike.peak = samples.reduce((max, sample) => Math.max(max, Math.abs(sample)), strike.peak)
+          if (strike.peak < .01 && this.currentTime < strike.at + .6) requestAnimationFrame(measure)
+        }
+        requestAnimationFrame(measure)
+      }
+      return source
+    }
+  }
+
+  Object.defineProperty(window, audioWindow.AudioContext ? 'AudioContext' : 'webkitAudioContext', {
+    configurable: true,
+    value: ObservedContext
+  })
+}
+
+export function observeWoodenFishAudio(page: Page) { return page.addInitScript(installProbe) }
+
+export function audioEvidence(page: Page) {
+  return page.evaluate(() => (window as unknown as InstrumentedWindow).woodenFishEvidence)
+}
+
+export function suspendWoodenFishAudio(page: Page) {
+  return page.evaluate(() => (window as unknown as InstrumentedWindow).suspendWoodenFishAudio?.())
+}

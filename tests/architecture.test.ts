@@ -11,16 +11,17 @@ import type { YanceButtonSize, YanceButtonVariant } from '../src/components/yanc
 describe('page registry', () => {
   it('derives navigable and HTML page entries from one registry', () => {
     expect(pageEntries.map((entry) => entry.key)).toEqual([
-      'home', 'academics', 'honors', 'research', 'works', 'concerts'
+      'home', 'academics', 'honors', 'research', 'works', 'concerts', 'others'
     ])
     expect(htmlPageEntries.map((entry) => entry.htmlName)).toEqual([
-      'index', 'academics', 'honors', 'research', 'works', 'concerts', '404'
+      'index', 'academics', 'honors', 'research', 'works', 'concerts', 'others', '404'
     ])
     expect('nav' in pageRegistry.research).toBe(false)
     expect('sections' in pageRegistry.academics).toBe(false)
     expect(pageRegistry.academics.sectionIds).toEqual(['sec-scoreboard', 'sec-ap-archive'])
     expect(pageRegistry.honors.sectionIds).toEqual(['sec-milestones', 'sec-honors-archive'])
-    expect(pageEntries.every((entry) => entry.sectionIds.length >= 2)).toBe(true)
+    expect(pageRegistry.others.sectionIds).toEqual(['wooden-fish'])
+    expect(pageEntries.filter((entry) => entry.key !== 'others').every((entry) => entry.sectionIds.length >= 2)).toBe(true)
     expect(isPageKey('research')).toBe(true)
     expect(isPageKey('missing')).toBe(false)
   })
