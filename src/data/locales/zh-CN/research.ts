@@ -11,11 +11,6 @@ const entities = Object.fromEntries(research.map((item) => [item.id, {
   proof: item.proof
 }])) as Record<string, ResearchCopy>
 
-entities['multimodal-feeding']!.materialRequest = {
-  label: '代码未公开，可邮件索取',
-  href: 'mailto:yc@yance.me'
-}
-
 export const researchCopy = {
   entities,
   methods: researchMethods.map((item) => ({ ...item })),
