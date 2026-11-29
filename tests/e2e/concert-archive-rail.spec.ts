@@ -66,6 +66,13 @@ test('concert archive renders every show in one reverse-chronological horizontal
   await expect(rail).toHaveCSS('scroll-snap-type', /x mandatory/)
 })
 
+test('concert archive controls do not include a decorative scrolling arrow', async ({ page }) => {
+  await gotoConcerts(page)
+  const tools = page.locator('.concert-archive-tools')
+  await expect(tools).not.toContainText('↔')
+  await expect(tools.getByRole('button')).toHaveCount(2)
+})
+
 test('concert archive keeps original posters out of the initial request set', async ({ page }) => {
   const originalRequests: string[] = []
   page.on('request', (request) => {
@@ -77,7 +84,6 @@ test('concert archive keeps original posters out of the initial request set', as
   await expect(firstCard).toBeVisible()
   expect(originalRequests).toEqual([])
   await expect(firstCard.locator('.poster-foreground')).toHaveAttribute('src', /\/assets\/images\/concerts\/thumbs\/[^/]+\.jpg$/)
-  await expect(firstCard.locator('.poster-backdrop')).toHaveAttribute('src', /\/assets\/images\/concerts\/thumbs\/[^/]+\.jpg$/)
 
   const opener = firstCard.locator('.poster-open')
   await opener.scrollIntoViewIfNeeded()
@@ -406,7 +412,7 @@ async function expectUniformCards(page: Page) {
   for (const card of geometry) {
     expect(Math.abs(card.posterHeight - card.posterWidth * 4 / 3), `${card.id} poster ratio`).toBeLessThanOrEqual(1)
     expect(card.clipped, `${card.id} complete text`).toEqual([])
-    expect(card.fit).toBe('contain')
+    expect(card.fit).toBe('cover')
   }
   expect(await page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - innerWidth)).toBeLessThanOrEqual(1)
 }
@@ -664,10 +670,13 @@ test('concert resize fallback works without ResizeObserver', async ({ page }) =>
 })
 
 test('concert pointer input cancels a queued button destination', async ({ page }) => {
-  await page.goto('/concerts/')
+  await gotoConcerts(page)
   const rail = page.locator('.concert-archive-rail')
   const next = page.locator('[data-rail-direction="next"]')
-  await next.scrollIntoViewIfNeeded()
+  await expect(rail).toHaveAttribute('data-rail-ready', 'true')
+  // Keep setup scrolling on the document separate from the rail's smooth motion.
+  await page.addStyleTag({ content: 'html { scroll-behavior: auto !important; }' })
+  await next.evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }))
   await next.click({ clickCount: 3 })
   await rail.evaluate(element => {
     element.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
@@ -675,6 +684,7 @@ test('concert pointer input cancels a queued button destination', async ({ page 
     element.scrollTo({ left: card.offsetLeft + card.offsetWidth / 2 - element.clientWidth / 2, behavior: 'instant' })
   })
   await expect.poll(() => centerError(rail, 6)).toBeLessThanOrEqual(2)
+  await next.click({ trial: true })
   await next.click()
   await expect.poll(() => centerError(rail, 7)).toBeLessThanOrEqual(2)
 })

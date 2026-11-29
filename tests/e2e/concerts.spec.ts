@@ -75,7 +75,7 @@ test('concert poster coalesces sheen and tilt into one layout read per frame', {
   await expect(poster).not.toHaveCSS('--ry', '')
 })
 
-test('concert poster stages keep every source ratio inside a fixed 3:4 layered frame', async ({ page }) => {
+test('concert poster stages fill fixed 3:4 frames without distorting any source ratio', async ({ page }) => {
   await page.goto('/concerts/')
 
   const expected = [
@@ -88,23 +88,18 @@ test('concert poster stages keep every source ratio inside a fixed 3:4 layered f
     const poster = page.locator(`[data-concert-id="${item.id}"] .concert-poster`)
     await expect(poster).toHaveAttribute('data-poster-ratio', item.ratio)
     const state = await poster.evaluate((element) => {
-      const backdrop = element.querySelector<HTMLImageElement>('.poster-backdrop')!
       const foreground = element.querySelector<HTMLImageElement>('.poster-foreground')!
       const rect = element.getBoundingClientRect()
       return {
         frameRatio: rect.width / rect.height,
-        backdropFit: getComputedStyle(backdrop).objectFit,
         foregroundFit: getComputedStyle(foreground).objectFit,
         foregroundWidth: foreground.getAttribute('width'),
-        foregroundHeight: foreground.getAttribute('height'),
-        backdropInset: getComputedStyle(backdrop).inset
+        foregroundHeight: foreground.getAttribute('height')
       }
     })
 
     expect(state.frameRatio).toBeCloseTo(item.frame, 2)
-    expect(state.backdropFit).toBe('cover')
-    expect(state.foregroundFit).toBe('contain')
-    expect(state.backdropInset).toBe('0px')
+    expect(state.foregroundFit).toBe('cover')
     expect(Number(state.foregroundWidth)).toBeGreaterThan(0)
     expect(Number(state.foregroundHeight)).toBeGreaterThan(0)
   }
