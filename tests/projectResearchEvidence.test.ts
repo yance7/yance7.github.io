@@ -105,7 +105,7 @@ describe('project and research evidence', () => {
         href: paperHref,
         doi: '10.1051/bioconf/202623702029'
       })
-      expect(maize?.citation).toContain('10.1051/bioconf/202623702029')
+      expect(maize?.paper?.citations.bibtex.text).toContain('10.1051/bioconf/202623702029')
       expect(maize?.methodology?.method).toMatch(/16S rRNA/)
       expect(maize?.link).toBeUndefined()
     }

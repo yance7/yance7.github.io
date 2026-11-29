@@ -91,7 +91,11 @@ describe('English content hygiene', () => {
     getLocalizedHonorScopeLabels('en'),
     getLocalizedHonorSections('en'),
     getLocalizedHonorStats('en'),
-    getLocalizedResearch('en'),
+    // Citation payloads have their own formatting contracts, including BibTeX indentation.
+    getLocalizedResearch('en').map(({ paper, ...item }) => ({
+      ...item,
+      paper: paper && { tag: paper.tag, doi: paper.doi, href: paper.href }
+    })),
     getLocalizedResearchMethods('en'),
     getLocalizedResearchMethodGroups('en'),
     getLocalizedResearchSections('en'),

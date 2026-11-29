@@ -492,6 +492,10 @@ jobs:
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-desktop-prerender
         run: npm run test:e2e -- tests/e2e/prerender.spec.ts --project=webkit-desktop --workers=1 --retries=0
+      - name: WebKit desktop research citation quality
+        env:
+          PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-desktop-research-citations
+        run: npm run test:e2e -- tests/e2e/research-layout.spec.ts --project=webkit-desktop --grep 'research citation (disclosure|copy|panel|touch controls)' --workers=1 --retries=0
       - name: WebKit desktop footer quality
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-desktop-footer
@@ -560,6 +564,10 @@ jobs:
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-mobile-prerender
         run: npm run test:e2e -- tests/e2e/prerender.spec.ts --project=webkit-mobile --workers=1 --retries=0
+      - name: WebKit mobile research citation quality
+        env:
+          PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-mobile-research-citations
+        run: npm run test:e2e -- tests/e2e/research-layout.spec.ts --project=webkit-mobile --grep 'research citation (disclosure|copy|panel|touch controls)' --workers=1 --retries=0
       - name: WebKit mobile footer quality
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-mobile-footer

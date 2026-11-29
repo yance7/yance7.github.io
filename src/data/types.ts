@@ -14,6 +14,7 @@ export type HonorFilter = 'all' | Exclude<HonorScope, 'pending'>
 export type NonEmptyArray<T> = [T, ...T[]]
 export type { PageKey } from './pageRegistry.ts'
 import type { PageKey } from './pageRegistry.ts'
+import type { CitationSet } from './research-citations.ts'
 
 interface ProofLink {
   type: ProofType
@@ -42,6 +43,7 @@ interface ResearchPaper {
   doi: string
   tag: string
   href: string
+  citations: CitationSet
 }
 
 export interface ResearchItem {
@@ -56,7 +58,6 @@ export interface ResearchItem {
   methodology?: Methodology
   paper?: ResearchPaper
   link?: string
-  citation?: string
   proof?: ProofLink[]
   updatedAt: string
 }

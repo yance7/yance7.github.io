@@ -135,7 +135,8 @@ test.describe('font readiness observation', () => {
   const start = Date.UTC(2026, 9, 19)
 
   test.beforeEach(async ({ page }) => {
-    await page.clock.install({ time: start })
+    // The installed clock ticks while Playwright sends the separate pause command.
+    await page.clock.install({ time: start - 60_000 })
     await page.clock.pauseAt(start)
     await page.setContent('<html data-fonts-ready="loading"><body></body></html>')
   })
@@ -285,13 +286,42 @@ test('small forward and backward scrolls near chapter boundaries stay at the exa
   }
 
   if (await hasDesktopInput(page)) {
+    const wheelToScrollEnd = async (deltaY: number) => {
+      const observation = await page.evaluateHandle(delta => {
+        const controller = new AbortController()
+        const startY = Math.round(scrollY)
+        let endY: number | null = null
+        document.addEventListener('scrollend', () => {
+          const position = Math.round(scrollY)
+          if ((position - startY) * delta > 0) endY = position
+        }, { passive: true, signal: controller.signal })
+        return {
+          read: () => {
+            const position = Math.round(scrollY)
+            // Windows WebKit can apply the full wheel delta and omit scrollend.
+            return endY ?? (position - startY === delta ? position : null)
+          },
+          stop: () => controller.abort()
+        }
+      }, deltaY)
+
+      try {
+        await page.mouse.wheel(0, deltaY)
+        const readPosition = () => observation.evaluate(observed => observed.read())
+        await expect.poll(readPosition).toEqual(expect.any(Number))
+        return (await readPosition())!
+      } finally {
+        await observation.evaluate(observed => observed.stop())
+        await observation.dispose()
+      }
+    }
+
     const beforeWheel = await page.evaluate(() => Math.round(scrollY))
-    await page.mouse.wheel(0, 42)
-    await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBeGreaterThan(beforeWheel)
-    const afterDown = await page.evaluate(() => Math.round(scrollY))
+    // A wheel can move through several positions before the document finishes scrolling.
+    const afterDown = await wheelToScrollEnd(42)
+    expect(afterDown).toBeGreaterThan(beforeWheel)
     expect(afterDown - beforeWheel).toBeLessThan(160)
-    await page.mouse.wheel(0, -24)
-    await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBeLessThan(afterDown)
+    expect(await wheelToScrollEnd(-24)).toBeLessThan(afterDown)
   }
 })
 

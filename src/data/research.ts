@@ -1,4 +1,5 @@
 import type { ResearchItem, ResearchMethod, ResearchMethodGroup } from './types.ts'
+import { fishFreshNetPublication, maizeGrowthPublication } from './research-citations.ts'
 
 export const research = [
   {
@@ -73,18 +74,10 @@ export const research = [
       { type: 'source', label: 'SOURCE', value: 'GitHub', href: 'https://github.com/yance7/FishFreshNetV1', external: true }
     ],
     paper: {
+      ...fishFreshNetPublication,
       href: 'https://ieeexplore.ieee.org/abstract/document/11605650',
-      doi: '10.1109/ICIPAI70034.2026.11605650',
       tag: 'IEEE XPLORE'
     },
-    citation: `@INPROCEEDINGS{11605650,
-author={Yan, Ce},
-booktitle={2026 3rd International Conference on Image Processing and Artificial Intelligence (ICIPAI)},
-title={FishFreshNetV1: A Lightweight and Explainable Framework Based on Attention Mechanism for Fish Freshness Assessment},
-year={2026},
-pages={379-383},
-doi={10.1109/ICIPAI70034.2026.11605650}
-}`,
     metrics: [
       { value: '99.23%', label: '准确率', note: 'MFED · paper result' },
       { value: '4.22M', label: '参数量' },
@@ -134,19 +127,10 @@ doi={10.1109/ICIPAI70034.2026.11605650}
     org: '国际会议论文 · ICBB 2026（第八届生物技术与生物医学国际会议）',
     text: '通过四种盆栽处理研究外源增强剂与玉米生长的关系，并使用 16S rRNA 测序和随机森林分析根际微生物数据。',
     paper: {
+      ...maizeGrowthPublication,
       href: 'https://www.bio-conferences.org/articles/bioconf/abs/2026/30/bioconf_icbb2026_02029/bioconf_icbb2026_02029.html',
-      doi: '10.1051/bioconf/202623702029',
       tag: 'OPEN ACCESS'
     },
-    citation: `@article{bioconf202623702029,
-author={Yan, Ce},
-title={The Effects of Different Exogenous Enhancers on Maize Growth and Their Mechanisms},
-journal={BIO Web of Conferences},
-volume={237},
-pages={02029},
-year={2026},
-doi={10.1051/bioconf/202623702029}
-}`,
     metrics: [
       { value: '102.9%', label: '相较化肥对照', note: '1% COS 生物量增加' },
       { value: '1% COS', label: '最优处理' },
