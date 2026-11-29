@@ -500,6 +500,48 @@ test('mobile floating header keeps controls touchable and preserves the existing
   await expect(header.locator('.menu-trigger')).toBeFocused()
 })
 
+test('Escape closes the tablet menu before an entrance frame can render', async ({ page }) => {
+  await page.setViewportSize({ width: 761, height: 900 })
+  await page.goto('/zh-hk/research/')
+  await waitForReady(page)
+  await waitForHydration(page)
+
+  const trigger = page.locator('.menu-trigger')
+  const shell = page.locator('.site-shell')
+  const dialog = page.getByRole('dialog', { name: '流動版導覽' })
+  const overflowBefore = await page.locator('body').evaluate(element => element.style.overflow)
+  await trigger.focus()
+
+  // Hold animation frames while the browser continues to deliver keyboard input.
+  const restoreFrames = await page.evaluateHandle(() => {
+    const original = window.requestAnimationFrame
+    window.requestAnimationFrame = () => 0
+    return () => { window.requestAnimationFrame = original }
+  })
+
+  try {
+    await page.keyboard.press('Enter')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await expect(dialog).toHaveClass(/\bmobile-menu-enter-from\b/)
+    await expect(shell).toHaveAttribute('inert', '')
+    await expect(page.locator('body')).toHaveCSS('overflow', 'hidden')
+
+    const firstLink = dialog.getByRole('link').first()
+    await firstLink.focus()
+    await expect(firstLink).toBeFocused()
+    await page.keyboard.press('Escape')
+
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(dialog).toHaveCount(0)
+    await expect(shell).not.toHaveAttribute('inert')
+    await expect.poll(() => page.locator('body').evaluate(element => element.style.overflow)).toBe(overflowBefore)
+    await expect(trigger).toBeFocused()
+  } finally {
+    await restoreFrames.evaluate(restore => restore())
+    await restoreFrames.dispose()
+  }
+})
+
 for (const viewport of [{ width: 320, height: 568 }, { width: 740, height: 390 }]) {
   test(`short mobile menu scrolls without moving its close control at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport)

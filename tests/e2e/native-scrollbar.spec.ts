@@ -13,6 +13,10 @@ test('hides the custom cursor while the scrollbar owns a drag and restores it on
   await page.goto('/concerts/')
   await waitForHydration(page)
   const rail = page.getByRole('region', { name: '演唱会档案' })
+  await expect(rail).toHaveAttribute('data-rail-ready', 'true')
+  // The locale fonts can still be scheduled after hydration and move the native track.
+  await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/)
+  await page.evaluate(() => document.fonts.ready)
   await rail.evaluate(element => element.scrollIntoView({ block: 'end', behavior: 'instant' }))
   await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   const cursor = page.locator('.sitewide-cursor')

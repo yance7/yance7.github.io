@@ -13,12 +13,16 @@ const { locale, messages } = useLocale()
 const navItems = computed(() => getLocalizedNavItems(locale.value))
 const menuVisible = ref(false)
 const menuActive = ref(false)
+const skipMenuLeave = ref(false)
 const menuTrigger = ref<HTMLButtonElement | null>(null)
 const menuClose = ref<HTMLButtonElement | null>(null)
 const menuOverlay = ref<HTMLElement | null>(null)
 const { headerState, sentinelRef } = useAdaptiveHeader()
 
 function closeMenu() {
+  if (!menuVisible.value) return
+  // Escape can arrive while the overlay is still transparent and waiting for its first frame.
+  skipMenuLeave.value = menuOverlay.value?.classList.contains('mobile-menu-enter-from') === true
   menuVisible.value = false
 }
 
@@ -34,6 +38,7 @@ function toggleMenu() {
 
 function finishMenuLeave() {
   menuActive.value = false
+  skipMenuLeave.value = false
 }
 
 useModalDialog(menuActive, {
@@ -91,7 +96,7 @@ useModalDialog(menuActive, {
   </header>
 
   <Teleport to="body">
-    <Transition name="mobile-menu" @after-leave="finishMenuLeave">
+    <Transition name="mobile-menu" :css="!skipMenuLeave" @after-leave="finishMenuLeave">
       <div ref="menuOverlay" v-if="menuVisible" class="mobile-menu-overlay" role="dialog" aria-modal="true" :aria-label="messages.navigation.mobile" @click.self="closeMenu">
         <button ref="menuClose" class="mobile-menu-close" type="button" :aria-label="messages.navigation.closeMenu" @click="closeMenu">×</button>
         <nav id="mobile-navigation" class="mobile-menu" :aria-label="messages.navigation.mobile">

@@ -7,6 +7,15 @@ interface BlockedAudioWindow extends Window {
   blockedWoodenFish: { release?: () => void; starts: number }
 }
 
+test.afterEach(async ({ page }, testInfo) => {
+  const evidence = await audioEvidence(page).catch(() => undefined)
+  if (evidence) {
+    await testInfo.attach('wooden-fish-audio-observations', {
+      body: JSON.stringify(evidence, null, 2), contentType: 'application/json'
+    })
+  }
+})
+
 function instrument(page: Page) {
   const fish = page.getByRole('region', { name: 'Wooden fish' })
   return {
@@ -56,6 +65,7 @@ test('a trusted strike starts native audio and resumes after suspension @wooden-
   await expect.poll(async () => (await audioEvidence(page)).starts.length).toBe(2)
   const recovered = await audioEvidence(page)
   expect(recovered.resumes.slice(played.resumes.length)).toEqual([recovered.clicks[1]])
+  expect(recovered.resumeTimings.at(-1)?.settlement).toMatchObject({ outcome: 'resolved', state: 'running' })
   expect(recovered.starts[1]?.state).toBe('running')
   await testInfo.attach('wooden-fish-native-audio', { body: JSON.stringify(recovered, null, 2), contentType: 'application/json' })
 })

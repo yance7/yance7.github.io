@@ -5,6 +5,17 @@ interface StrikeGesture {
   active: boolean | null
 }
 
+interface AudioSnapshot {
+  atMs: number
+  state: AudioContextState
+  audioTime: number
+}
+
+interface ResumeTiming {
+  request: AudioSnapshot
+  settlement?: AudioSnapshot & { outcome: 'resolved' | 'rejected'; elapsedMs: number; error?: string }
+}
+
 interface AudioEvidence {
   supported: boolean
   startupActive: boolean | null
@@ -14,6 +25,9 @@ interface AudioEvidence {
   repeatKeys: string[]
   constructors: (StrikeGesture | null)[]
   resumes: (StrikeGesture | null)[]
+  resumeTimings: ResumeTiming[]
+  contextStates: AudioSnapshot[]
+  notices: { atMs: number; text: string }[]
   starts: { state: AudioContextState; duration: number; at: number; peak: number }[]
 }
 
@@ -35,10 +49,14 @@ function installProbe() {
     repeatKeys: [],
     constructors: [],
     resumes: [],
+    resumeTimings: [],
+    contextStates: [],
+    notices: [],
     starts: []
   }
   instrumented.woodenFishEvidence = evidence
   let activeGesture: StrikeGesture | null = null
+  let noticeObserver: MutationObserver | undefined
 
   const isStrike = (event: Event) => event.target instanceof Element && Boolean(event.target.closest('.wooden-fish-strike'))
   document.addEventListener('click', event => {
@@ -46,6 +64,14 @@ function installProbe() {
     evidence.initialAudio ??= { contexts: evidence.constructors.length, starts: evidence.starts.length }
     activeGesture = { trusted: event.isTrusted, active: navigator.userActivation?.isActive ?? null }
     evidence.clicks.push(activeGesture)
+
+    const notice = document.querySelector('.wooden-fish-notice')
+    if (notice && !noticeObserver) {
+      noticeObserver = new MutationObserver(() => {
+        evidence.notices.push({ atMs: performance.now(), text: notice.textContent?.trim() ?? '' })
+      })
+      noticeObserver.observe(notice, { childList: true, characterData: true, subtree: true })
+    }
   }, true)
   document.addEventListener('click', () => { activeGesture = null })
   document.addEventListener('keydown', event => {
@@ -57,6 +83,12 @@ function installProbe() {
 
   if (!native) return
 
+  const snapshot = (context: AudioContext): AudioSnapshot => ({
+    atMs: performance.now(),
+    state: context.state,
+    audioTime: context.currentTime
+  })
+
   class ObservedContext extends native {
     private readonly analyser = this.createAnalyser()
 
@@ -66,6 +98,8 @@ function installProbe() {
       this.analyser.connect(super.destination)
       instrumented.suspendWoodenFishAudio = () => this.suspend()
       evidence.constructors.push(activeGesture)
+      evidence.contextStates.push(snapshot(this))
+      this.addEventListener('statechange', () => evidence.contextStates.push(snapshot(this)))
     }
 
     // Route the native graph through an analyser before the hardware destination.
@@ -73,7 +107,15 @@ function installProbe() {
 
     resume() {
       evidence.resumes.push(activeGesture)
-      return super.resume()
+      const timing: ResumeTiming = { request: snapshot(this) }
+      evidence.resumeTimings.push(timing)
+      const pending = super.resume()
+      const settle = (outcome: 'resolved' | 'rejected', error?: string) => {
+        const settled = snapshot(this)
+        timing.settlement = { ...settled, outcome, elapsedMs: settled.atMs - timing.request.atMs, error }
+      }
+      void pending.then(() => settle('resolved'), error => settle('rejected', String(error)))
+      return pending
     }
 
     createBufferSource() {
