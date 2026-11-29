@@ -157,7 +157,7 @@ test('research project dates and statuses render the current records', async ({ 
 test('works uses typographic project dossiers without legacy icons', async ({ page }) => {
   await page.goto('/works/')
   const lyric = page.locator('.hero-works-title')
-  await expect(lyric).toHaveAttribute('aria-label', '「因为我已慢慢懂，努力就能成功」')
+  await expect(lyric).toHaveAccessibleName('作品 · 因为我已慢慢懂，努力就能成功')
   if ((page.viewportSize()?.width ?? 0) > 640) {
     await expect(lyric).toHaveCSS('white-space', 'nowrap')
   } else {

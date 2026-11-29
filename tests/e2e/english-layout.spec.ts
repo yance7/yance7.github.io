@@ -60,35 +60,37 @@ const heroViewports = [
 const archiveHeroContracts = [
   {
     route: '/en/academics/',
-    heading: 'Academics',
-    epigraph: 'From here, tomorrow finds its course',
-    credit: { artist: 'JJ Lin', song: '明日坐标', album: '明日坐标' }
+    kicker: 'Academics',
+    lyric: 'From here, tomorrow finds its course',
+    credit: { artist: 'JJ Lin', song: 'Atlas of Tomorrow', release: 'Atlas of Tomorrow (Honor of Kings 10th Anniversary Theme Song) – Single' }
   },
   {
     route: '/en/honors/',
-    heading: 'Honors',
-    epigraph: 'Step by step, I keep climbing',
-    credit: { artist: 'Jay Chou', song: '蜗牛', album: 'Fantasy Plus' }
+    kicker: 'Honors',
+    lyric: 'Step by step, I keep climbing',
+    credit: { artist: 'Jay Chou', song: 'Snail', release: 'Fantasy Plus EP' }
   },
   {
     route: '/en/research/',
-    heading: 'Research',
-    epigraph: 'You share this imperfect dream with me',
-    credit: { artist: 'TFBOYS', song: '不完美小孩', album: '我们的时光' }
+    kicker: 'Research',
+    lyric: 'You share this imperfect dream with me',
+    credit: { artist: 'TFBOYS', song: 'unperfect me', release: 'Our Time' }
   },
   {
     route: '/en/works/',
-    heading: 'Works',
-    epigraph: 'Little by little, I learned that effort can lead to success',
-    credit: { artist: 'Silence Wang', song: '慢慢懂', album: '慢慢懂' }
+    kicker: 'Works',
+    lyric: 'Little by little, I learned that effort can lead to success',
+    credit: { artist: 'Silence Wang', song: 'Little by Little, I Understand', release: 'Little by Little, I Understand' }
   },
   {
     route: '/en/concerts/',
-    heading: 'Concerts',
-    epigraph: 'Fate brought us together beyond this restless world',
-    credit: { artist: 'G.E.M.', song: '光年之外', album: 'Single' }
+    kicker: 'Concerts',
+    lyric: 'Fate brought us together beyond this restless world',
+    credit: { artist: 'G.E.M.', song: 'Light Years Away', release: 'Light Years Away ("Passengers" Movie Theme Song) – Single (2016)' }
   }
 ] as const
+
+const archiveHeroParts = ['.hero-kicker', 'h1.hero-title.hero-lyric', '.lyric-credit', '.hero-copy'] as const
 
 async function expectNoDocumentOverflow(page: Page) {
   const geometry = await page.evaluate(() => ({
@@ -316,34 +318,39 @@ test('English section title preserves semantic spacing around accent text', asyn
 
 for (const viewport of heroViewports) {
   for (const contract of archiveHeroContracts) {
-    test(`English archive hero keeps heading and lyric epigraph readable: ${viewport.name} ${contract.route}`, async ({ page }) => {
+    test(`English archive hero keeps its lyric and attribution readable: ${viewport.name} ${contract.route}`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height })
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await page.goto(contract.route)
-      await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'ready')
+      await waitForHydration(page)
       await page.evaluate(async () => {
         await document.fonts?.ready
       })
 
       await expect(page.locator('h1')).toHaveCount(1)
-      const heading = page.locator('h1.hero-title.hero-heading')
-      await expect(heading).toHaveText(contract.heading)
-      const epigraph = page.locator('.hero-epigraph')
-      await expect(epigraph).toHaveText(contract.epigraph)
-      await expect(page.locator('.lyric-credit')).toContainText(contract.credit.artist)
-      await expect(page.locator('.lyric-credit')).toContainText(`「${contract.credit.song}」`)
-      await expect(page.locator('.lyric-credit')).toContainText(contract.credit.album)
+      const hero = page.locator('.hero-main')
+      const heading = hero.getByRole('heading', { level: 1 })
+      await expect(heading).toHaveText(contract.lyric)
+      await expect(heading).toHaveAccessibleName(`${contract.kicker} · ${contract.lyric}`)
+      await expect(hero.locator('.hero-kicker')).toHaveText(contract.kicker)
+      const credit = hero.locator('.lyric-credit')
+      await expect(credit).toContainText(contract.credit.artist)
+      await expect(credit).toContainText(`“${contract.credit.song}”`)
+      await expect(credit.locator('.lc-release')).toContainText(contract.credit.release)
+      await expect(hero.locator('.hero-copy')).not.toBeEmpty()
+      await expect(hero.locator('.hero-epigraph')).toHaveCount(0)
 
-      const geometry = await page.locator('.hero-main').evaluate((element) => {
-        const measure = (selector: string) => {
-          const el = element.querySelector<HTMLElement>(selector)
-          if (!el) return null
+      const geometry = await hero.evaluate((element, selectors) => {
+        const parts = Array.from(element.children).flatMap((el) => {
+          const selector = selectors.find(candidate => el.matches(candidate))
+          if (!selector || !(el instanceof HTMLElement)) return []
           const rect = el.getBoundingClientRect()
           const range = document.createRange()
           range.selectNodeContents(el)
           const text = range.getBoundingClientRect()
           const style = getComputedStyle(el)
-          return {
+          return [{
+            selector,
             left: rect.left,
             right: rect.right,
             textLeft: text.left,
@@ -352,19 +359,19 @@ for (const viewport of heroViewports) {
             clientWidth: el.clientWidth,
             fontSize: Number.parseFloat(style.fontSize),
             opacity: Number.parseFloat(style.opacity)
-          }
-        }
+          }]
+        })
         return {
-          heading: measure('.hero-title.hero-heading'),
-          epigraph: measure('.hero-epigraph'),
+          parts,
           documentWidth: document.documentElement.scrollWidth,
           viewportWidth: window.innerWidth
         }
-      })
+      }, archiveHeroParts)
 
-      expect(geometry.heading).not.toBeNull()
-      expect(geometry.epigraph).not.toBeNull()
-      for (const [label, box] of Object.entries({ heading: geometry.heading!, epigraph: geometry.epigraph! })) {
+      expect(geometry.parts.map(part => part.selector)).toEqual(archiveHeroParts)
+      expect(geometry.parts[1]!.fontSize).toBeGreaterThan(geometry.parts[0]!.fontSize)
+      for (const box of geometry.parts) {
+        const label = box.selector
         expect(box.textLeft, `${label} text left`).toBeGreaterThanOrEqual(box.left - 1)
         expect(box.textRight, `${label} text right`).toBeLessThanOrEqual(box.right + 1)
         expect(box.scrollWidth, `${label} horizontal overflow`).toBeLessThanOrEqual(box.clientWidth + 1)
@@ -377,49 +384,35 @@ for (const viewport of heroViewports) {
   }
 }
 
-for (const contract of archiveHeroContracts) {
-  test(`English archive hero remains readable in light and dark themes: ${contract.route}`, async ({ page }) => {
+for (const contract of archiveHeroContracts) for (const theme of ['light', 'dark'] as const) {
+  test(`English archive hero remains readable in ${theme}: ${contract.route}`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme })
     await page.goto(contract.route)
+    await waitForHydration(page)
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
 
-    for (const theme of ['light', 'dark'] as const) {
-      await page.evaluate((selectedTheme) => localStorage.setItem('yance-theme', selectedTheme), theme)
-      await page.reload()
-      await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'ready')
-
-      const appearance = await page.locator('.hero-main').evaluate((element) => {
-        const read = (selector: string) => {
-          const el = element.querySelector<HTMLElement>(selector)
-          if (!el) return null
-          const style = getComputedStyle(el)
-          return { color: style.color, opacity: style.opacity, background: style.backgroundColor }
-        }
-        return {
-          heading: read('.hero-title.hero-heading'),
-          epigraph: read('.hero-epigraph'),
-          credit: read('.lyric-credit')
-        }
+    const hero = page.locator('.hero-main')
+    for (const selector of archiveHeroParts) {
+      const part = hero.locator(selector)
+      await expect(part).toBeVisible()
+      const appearance = await part.evaluate((el) => {
+        const style = getComputedStyle(el)
+        return { color: style.color, opacity: style.opacity, background: style.backgroundColor }
       })
-
-      for (const part of [appearance.heading, appearance.epigraph, appearance.credit]) {
-        expect(part).not.toBeNull()
-        expect(part!.color).toMatch(/^rgb/)
-        expect(part!.opacity).toBe('1')
-        expect(part!.background).toBe('rgba(0, 0, 0, 0)')
-      }
-      await expect(page.locator('.hero-epigraph')).toBeVisible()
-      await expect(page.locator('.lyric-credit')).toBeVisible()
+      expect(appearance.color).toMatch(/^rgb/)
+      expect(appearance.opacity).toBe('1')
+      expect(appearance.background).toBe('rgba(0, 0, 0, 0)')
     }
   })
 }
 
-test('English archive hero layout geometry is stable after takeover', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
+for (const contract of archiveHeroContracts) {
+  test(`English archive hero layout geometry is stable after takeover: ${contract.route}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
 
-  for (const contract of archiveHeroContracts) {
     await page.goto(contract.route)
-    await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'ready')
+    await waitForHydration(page)
     await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', 'ready')
     await page.evaluate(async () => {
       await document.fonts?.ready
@@ -428,14 +421,14 @@ test('English archive hero layout geometry is stable after takeover', async ({ p
     const measureLayout = () => page.locator('.hero-main').evaluate((element) => {
       const hero = element as HTMLElement
       const title = element.querySelector<HTMLElement>('.hero-title')
-      const epigraph = element.querySelector<HTMLElement>('.hero-epigraph')
+      const kicker = element.querySelector<HTMLElement>('.hero-kicker')
       const copy = element.querySelector<HTMLElement>('.hero-copy')
       const credit = element.querySelector<HTMLElement>('.lyric-credit')
       return {
         heroHeight: hero.offsetHeight,
         titleTop: title?.offsetTop,
         titleHeight: title?.offsetHeight,
-        epigraphTop: epigraph?.offsetTop,
+        kickerTop: kicker?.offsetTop,
         copyTop: copy?.offsetTop,
         creditTop: credit?.offsetTop
       }
@@ -448,8 +441,8 @@ test('English archive hero layout geometry is stable after takeover', async ({ p
     const after = await measureLayout()
 
     expect(after).toEqual(before)
-  }
-})
+  })
+}
 
 test('English research method groups do not duplicate the same label', async ({ page }) => {
   await page.goto('/en/research/')

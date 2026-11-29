@@ -180,7 +180,7 @@ export interface SiteNavItem {
 export interface HeroCredit {
   artist: string
   song: string
-  album: string
+  release: string
 }
 
 export interface LightboxMeta {
@@ -197,10 +197,6 @@ export interface LightboxPayload {
 export interface PageMeta {
   kicker: string
   title: string
-  /** Rendered H1. English archive pages use the section name; defaults to the lyric title. */
-  heading?: string
-  /** Small lyric inscription rendered beneath the heading on English archive pages. */
-  epigraph?: string
   documentTitle: string
   copy: string
   /** Latest substantive update to this locale's page copy, when it differs from shared data. */

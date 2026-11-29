@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { waitForHydration } from './helpers/hydration'
 
 const staticPages = [
   { key: 'home', path: '/', evidenceHref: 'https://fresheye.yance.me' },
@@ -20,45 +21,67 @@ const routes = locales.flatMap(({ prefix, key, notice }) => staticPages.map(({ k
   evidenceHref
 })))
 const fallbackRoutes = [
-  { marker: 'concerts', path: '/concerts/', heading: '缘分让我们相遇乱世以外', localeLinks: ['/concerts/', '/zh-hk/concerts/', '/en/concerts/'], homeHref: '/' },
-  { marker: 'concerts', path: '/zh-hk/concerts/', heading: '緣分讓我們相遇亂世以外', localeLinks: ['/concerts/', '/zh-hk/concerts/', '/en/concerts/'], homeHref: '/zh-hk/' },
-  { marker: 'concerts', path: '/en/concerts/', heading: 'Concerts', epigraph: 'Fate brought us together beyond this restless world', credit: { artist: 'G.E.M.', song: '光年之外' }, localeLinks: ['/concerts/', '/zh-hk/concerts/', '/en/concerts/'], homeHref: '/en/' },
+  {
+    marker: 'concerts', path: '/concerts/', kicker: '演唱会', heading: '缘分让我们相遇乱世以外',
+    credit: { artist: '邓紫棋', song: '「光年之外」', release: '2016 年《Passengers》电影主题曲单曲' },
+    localeLinks: ['/concerts/', '/zh-hk/concerts/', '/en/concerts/'], homeHref: '/'
+  },
+  {
+    marker: 'concerts', path: '/zh-hk/concerts/', kicker: '演唱會', heading: '緣分讓我們相遇亂世以外',
+    credit: { artist: '鄧紫棋', song: '「光年之外」', release: '2016 年《Passengers》電影主題曲單曲' },
+    localeLinks: ['/concerts/', '/zh-hk/concerts/', '/en/concerts/'], homeHref: '/zh-hk/'
+  },
+  {
+    marker: 'concerts', path: '/en/concerts/', kicker: 'Concerts', heading: 'Fate brought us together beyond this restless world',
+    credit: { artist: 'G.E.M.', song: '“Light Years Away”', release: 'Light Years Away ("Passengers" Movie Theme Song) – Single (2016)' },
+    localeLinks: ['/concerts/', '/zh-hk/concerts/', '/en/concerts/'], homeHref: '/en/'
+  },
   { marker: '404', path: '/404.html', heading: '这一页走丢了', localeLinks: ['/', '/zh-hk/', '/en/'], homeHref: '/' },
   { marker: '404', path: '/zh-hk/404.html', heading: '這一頁走失了', localeLinks: ['/', '/zh-hk/', '/en/'], homeHref: '/zh-hk/' },
   { marker: '404', path: '/en/404.html', heading: 'This page wandered off', localeLinks: ['/', '/zh-hk/', '/en/'], homeHref: '/en/' }
 ] as const
 
-test('startup shell for English concerts keeps the heading, epigraph, and credit while entry is delayed', async ({ page }) => {
-  let markEntryRequested!: () => void
-  let releaseEntry!: () => void
-  const entryRequested = new Promise<void>((resolve) => { markEntryRequested = resolve })
-  const entryGate = new Promise<void>((resolve) => { releaseEntry = resolve })
-  await page.route(/\/assets\/vue\/main-[^/]+\.js$/u, async (route) => {
-    markEntryRequested()
-    await entryGate
-    await route.continue()
+for (const contract of fallbackRoutes) {
+  if (contract.marker !== 'concerts') continue
+  test(`concert startup shell keeps its lyric heading and credit through takeover: ${contract.path}`, async ({ page }) => {
+    let markEntryRequested!: () => void
+    let releaseEntry!: () => void
+    const entryRequested = new Promise<void>((resolve) => { markEntryRequested = resolve })
+    const entryGate = new Promise<void>((resolve) => { releaseEntry = resolve })
+    await page.route(/\/assets\/vue\/main-[^/]+\.js$/u, async (route) => {
+      markEntryRequested()
+      await entryGate
+      await route.continue()
+    })
+
+    try {
+      await page.goto(contract.path, { waitUntil: 'commit' })
+      await entryRequested
+      const shell = page.locator('.startup-shell .shell-fallback')
+      const heading = shell.getByRole('heading', { level: 1 })
+      await expect(heading).toHaveText(contract.heading)
+      await expect(heading).toHaveAccessibleName(`${contract.kicker} · ${contract.heading}`)
+      await expect(shell.locator('.shell-fallback-kicker')).toHaveText(contract.kicker)
+      const credit = shell.locator('.shell-fallback-credit')
+      await expect(credit).toContainText(contract.credit.artist)
+      await expect(credit).toContainText(contract.credit.song)
+      await expect(credit).toContainText(contract.credit.release)
+      await expect(shell.locator(':scope > .shell-fallback-kicker + h1 + .shell-fallback-credit + p')).not.toBeEmpty()
+    } finally {
+      releaseEntry()
+    }
+
+    await waitForHydration(page)
+    const heading = page.getByRole('heading', { level: 1 })
+    await expect(heading).toHaveCount(1)
+    await expect(heading).toHaveText(contract.heading)
+    await expect(heading).toHaveAccessibleName(`${contract.kicker} · ${contract.heading}`)
+    await expect(page.locator('.hero-main > .hero-kicker + h1.hero-lyric + .lyric-credit + .hero-copy')).not.toBeEmpty()
+    await expect(page.locator('.lyric-credit')).toContainText(contract.credit.artist)
+    await expect(page.locator('.lyric-credit')).toContainText(contract.credit.song)
+    await expect(page.locator('.lyric-credit .lc-release')).toContainText(contract.credit.release)
   })
-
-  try {
-    await page.goto('/en/concerts/', { waitUntil: 'commit' })
-    await entryRequested
-    const shell = page.locator('.startup-shell .shell-fallback')
-    await expect(shell.locator('h1')).toHaveText('Concerts')
-    await expect(shell.locator('.shell-fallback-epigraph')).toHaveText('Fate brought us together beyond this restless world')
-    const credit = shell.locator('.shell-fallback-credit')
-    await expect(credit).toContainText('G.E.M.')
-    await expect(credit).toContainText('「光年之外」')
-  } finally {
-    releaseEntry()
-  }
-
-  await expect(page.locator('body')).toHaveAttribute('data-hydrated', 'true')
-  await expect(page.locator('h1')).toHaveCount(1)
-  await expect(page.locator('h1')).toHaveText('Concerts')
-  await expect(page.locator('.hero-epigraph')).toHaveText('Fate brought us together beyond this restless world')
-  await expect(page.locator('.lyric-credit')).toContainText('G.E.M.')
-  await expect(page.locator('.lyric-credit')).toContainText('「光年之外」')
-})
+}
 
 async function deferGreetingFontFallback(page: import('@playwright/test').Page) {
   // This test deliberately holds the font response while comparing layout.
@@ -89,6 +112,15 @@ test.describe('static page routes without JavaScript', () => {
         await expect(page.locator('.home-hero-typewriter-line-greeting')).not.toBeEmpty()
         await expect(page.locator('.home-hero-typewriter-line-greeting .home-hero-typewriter-glyph').first())
           .toHaveCSS('visibility', 'visible')
+      } else {
+        const hero = main.locator('.hero-main')
+        const heading = hero.getByRole('heading', { level: 1 })
+        const kicker = await hero.locator('.hero-kicker').textContent()
+        const lyric = await heading.textContent()
+        await expect(hero.locator(':scope > .hero-kicker + h1.hero-lyric + .lyric-credit + .hero-copy')).not.toBeEmpty()
+        await expect(heading).toHaveAccessibleName(`${kicker} · ${lyric}`)
+        await expect(heading).toHaveCSS('animation-name', 'none')
+        await expect(heading).toHaveCSS('opacity', '1')
       }
       await expect(page.locator('.site-footer')).toBeVisible()
       await expect(page.locator('.nav-rail')).toBeVisible()
@@ -120,13 +152,14 @@ test.describe('static page routes without JavaScript', () => {
       await expect(fallback).toBeVisible()
       await expect(fallback).toHaveAttribute('tabindex', '-1')
       await expect(fallback.locator('h1')).toHaveText(route.heading)
-      if ('epigraph' in route) {
-        await expect(fallback.locator('.noscript-fallback-epigraph')).toHaveText(route.epigraph)
-      }
-      if ('credit' in route) {
+      if (route.marker === 'concerts') {
+        await expect(fallback.getByRole('heading', { level: 1 })).toHaveAccessibleName(`${route.kicker} · ${route.heading}`)
+        await expect(fallback.locator('.noscript-fallback-kicker')).toHaveText(route.kicker)
         const credit = fallback.locator('.noscript-fallback-credit')
         await expect(credit).toContainText(route.credit.artist)
-        await expect(credit).toContainText(`「${route.credit.song}」`)
+        await expect(credit).toContainText(route.credit.song)
+        await expect(credit).toContainText(route.credit.release)
+        await expect(fallback.locator(':scope > .noscript-fallback-kicker + h1 + .noscript-fallback-credit + p:not(.noscript-notice)')).not.toBeEmpty()
       }
       await expect(fallback.locator(`a[href="${route.homeHref}"]`).first()).toBeVisible()
       for (const href of route.localeLinks) {
