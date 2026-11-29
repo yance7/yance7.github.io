@@ -189,51 +189,31 @@ test('mobile menu typography follows the light-theme semantic text tokens', asyn
   expect(colors.description).toBe(colors.muted)
 })
 
-test('touch rail controls follow the active theme control tokens', async ({ page }) => {
+test('concert rail buttons follow shared control colors in both themes', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('yance-theme', 'light'))
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/concerts/')
-  const previousTheme = await page.locator('html').getAttribute('data-theme')
-  await page.locator('.theme-orbit').click()
-  await expect.poll(() => page.locator('html').getAttribute('data-theme')).not.toBe(previousTheme)
-  await expect.poll(() => page.evaluate(() => {
-    const root = getComputedStyle(document.documentElement)
-    const button = document.querySelector<HTMLElement>('.concert-rail-controls button')!
+  const next = page.locator('.concert-rail-controls button[data-rail-direction="next"]')
+  const matchesTheme = () => next.evaluate(button => {
     const probe = document.createElement('span')
-    probe.style.backgroundColor = 'var(--media-control-bg)'
-    probe.style.borderColor = 'var(--media-control-border)'
+    probe.style.backgroundColor = 'var(--control-bg)'
+    probe.style.borderColor = 'var(--control-border)'
+    probe.style.color = 'var(--ink)'
     document.body.append(probe)
-    const expectedBackground = getComputedStyle(probe).backgroundColor
-    const expectedBorder = getComputedStyle(probe).borderColor
+    const expected = getComputedStyle(probe)
+    const actual = getComputedStyle(button)
+    const matches = actual.backgroundColor === expected.backgroundColor
+      && actual.borderColor === expected.borderColor
+      && actual.color === expected.color
     probe.remove()
-    return getComputedStyle(button).backgroundColor === expectedBackground
-      && getComputedStyle(button).borderColor === expectedBorder
-      && root.getPropertyValue('--media-control-bg').trim() !== ''
-  })).toBe(true)
-
-  const colors = await page.evaluate(() => {
-    const root = getComputedStyle(document.documentElement)
-    const button = document.querySelector<HTMLElement>('.concert-rail-controls button')!
-    const resolveColor = (variable: string, property: 'backgroundColor' | 'borderColor') => {
-      const probe = document.createElement('span')
-      probe.style[property] = `var(${variable})`
-      document.body.append(probe)
-      const value = getComputedStyle(probe)[property]
-      probe.remove()
-      return value
-    }
-
-    return {
-      background: getComputedStyle(button).backgroundColor,
-      border: getComputedStyle(button).borderColor,
-      expectedBackground: resolveColor('--media-control-bg', 'backgroundColor'),
-      expectedBorder: resolveColor('--media-control-border', 'borderColor'),
-      theme: root.getPropertyValue('--media-control-bg').trim()
-    }
+    return matches
   })
 
-  expect(colors.theme).not.toBe('')
-  expect(colors.background).toBe(colors.expectedBackground)
-  expect(colors.border).toBe(colors.expectedBorder)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect.poll(matchesTheme).toBe(true)
+  await page.locator('.theme-orbit').click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect.poll(matchesTheme).toBe(true)
 })
 
 test('Firefox preserves direct hashes and theme state across navigation', async ({ page }, testInfo) => {
