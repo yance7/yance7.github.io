@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { buildLocalizedPageHref, localeRegistry, resolvePageFromPath, type Locale, useLocale } from '../i18n'
-import { rememberLocale } from '../i18n/useLocale'
 import { createDocumentPrefetcher } from '../utils/documentPrefetch'
 import { useSiteRenderContext } from '../app/renderContext'
 
@@ -45,10 +44,6 @@ function ariaLabelFor(target: Locale, visibleLabel = labelFor(target)) {
   return `${messages.value.locale.switchToEnglish}: ${visibleLabel}`
 }
 
-function choose(target: Locale) {
-  rememberLocale(target)
-}
-
 function prefetchFor(target: Locale) {
   if (target === locale.value) return
   prefetchDocument?.(hrefFor(target))
@@ -67,7 +62,6 @@ function prefetchFor(target: Locale) {
         :aria-label="ariaLabelFor(option.code)"
         @pointerenter="prefetchFor(option.code)"
         @focus="prefetchFor(option.code)"
-        @click="choose(option.code)"
       >{{ labelFor(option.code) }}</a>
     </nav>
 
@@ -86,7 +80,6 @@ function prefetchFor(target: Locale) {
           :aria-label="ariaLabelFor(option.code, option.nativeName)"
           @pointerenter="prefetchFor(option.code)"
           @focus="prefetchFor(option.code)"
-          @click="choose(option.code)"
         >{{ option.nativeName }}</a>
       </nav>
     </details>

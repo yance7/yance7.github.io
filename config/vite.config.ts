@@ -6,6 +6,7 @@ import { dirname, resolve } from 'node:path'
 import { THEME_COLORS } from '../src/themeColors.ts'
 import { htmlPageEntries, isPageKey, pageEntries } from '../src/data/pageRegistry.ts'
 import { getLocalizedSeo } from '../src/data/seo.ts'
+import { localeSuggestionBootstrapPlugin } from './locale-suggestion-bootstrap.ts'
 
 const rootDir = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const htmlRoot = resolve(rootDir, 'html-src')
@@ -151,7 +152,7 @@ function devSourceScriptPlugin(): Plugin {
 }
 export default defineConfig({
   root: htmlRoot,
-  plugins: [themeTokenPlugin(), pageMetadataPlugin(), localeDevRewritePlugin(), devSourceScriptPlugin(), vue()],
+  plugins: [themeTokenPlugin(), localeSuggestionBootstrapPlugin(), pageMetadataPlugin(), localeDevRewritePlugin(), devSourceScriptPlugin(), vue()],
   build: {
     outDir: resolve(rootDir, 'dist'),
     emptyOutDir: true,

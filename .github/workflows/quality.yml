@@ -487,7 +487,7 @@ jobs:
       - name: WebKit desktop site and axe quality
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-desktop-site
-        run: npm run test:e2e -- tests/e2e/site.spec.ts --project=webkit-desktop --workers=4 --retries=0
+        run: npm run test:e2e -- tests/e2e/site.spec.ts tests/e2e/locale-suggestion.spec.ts --project=webkit-desktop --workers=4 --retries=0
       - name: WebKit desktop prerender quality
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-desktop-prerender
@@ -559,7 +559,7 @@ jobs:
       - name: WebKit mobile site and axe quality
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-mobile-site
-        run: npm run test:e2e -- tests/e2e/site.spec.ts --project=webkit-mobile --workers=4 --retries=0
+        run: npm run test:e2e -- tests/e2e/site.spec.ts tests/e2e/locale-suggestion.spec.ts --project=webkit-mobile --workers=4 --retries=0
       - name: WebKit mobile prerender quality
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-mobile-prerender

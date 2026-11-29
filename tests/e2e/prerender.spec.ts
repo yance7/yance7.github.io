@@ -346,6 +346,7 @@ test.describe('dark-mode first paint hydrates without mismatch', () => {
 
 test('desktop static markup hides the theme control that requires JavaScript', async ({ browser }) => {
   const context = await browser.newContext({
+    locale: 'zh-CN',
     javaScriptEnabled: false,
     viewport: { width: 1440, height: 1000 }
   })
