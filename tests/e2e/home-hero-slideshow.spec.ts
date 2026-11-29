@@ -125,10 +125,10 @@ test('starts the YANCE canvas after the pre-rendered hero photo is painted', asy
     await page.waitForLoadState('domcontentloaded')
     expect(mainEntryRequested).toBe(false)
     await expect(page.locator('body')).not.toHaveAttribute('data-hydrated', 'true')
-    await expect(page.locator('.home-hero-typewriter')).toBeVisible()
     const particles = page.locator('.home-hero-particles')
     await expect(particles).toHaveAttribute('data-render-mode', 'static')
     await expect(particles.locator('canvas')).toHaveCount(0)
+    await expect(page.locator('h1.home-hero-title')).toHaveAccessibleName('你好，我是 Yance 欢迎来到我的世界')
   } finally {
     releaseImage()
   }

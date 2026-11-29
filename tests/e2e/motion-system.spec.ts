@@ -50,25 +50,6 @@ test('@pointer-refinement runtime pointer capability changes clear magnetic feed
   await expect.poll(() => visual.evaluate((element) => element.style.translate)).not.toBe('')
 })
 
-test('@pointer-refinement Hero CTA uses a stable inner magnetic layer without moving its hit area', async ({ page }) => {
-  await page.goto('/')
-  test.skip(!(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)), 'fine pointer only')
-  await waitForHydration(page)
-  await expect(page.locator('.home-hero')).toHaveAttribute('data-intro-state', 'complete')
-  const action = page.locator('.hero-action').first()
-  const baseline = await action.boundingBox()
-  await action.hover({ position: { x: 8, y: 8 } })
-  await expect(action.locator('[data-magnetic-visual]')).toBeAttached()
-  await expect.poll(() => action.locator('[data-magnetic-visual]').evaluate((element) => element.style.translate)).not.toBe('')
-  const hovered = await action.boundingBox()
-  expect(hovered?.x).toBeCloseTo(baseline!.x, 1)
-  const verticalLift = baseline!.y - hovered!.y
-  expect(verticalLift).toBeGreaterThanOrEqual(-0.05)
-  expect(verticalLift).toBeLessThanOrEqual(1.05)
-  expect(hovered?.width).toBeCloseTo(baseline!.width, 1)
-  expect(hovered?.height).toBeCloseTo(baseline!.height, 1)
-})
-
 test('@pointer-refinement magnetic buttons keep a stable hit area and bounded visual displacement', async ({ page }) => {
   await page.goto('/404.html')
   test.skip(!(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)), 'fine pointer only')
@@ -689,8 +670,7 @@ test('interactive button feedback stays inside the 160–220ms budget', async ({
   for (const [route, selector] of [
     ['/404.html', '.y-button'],
     ['/honors/', '.filter-btn'],
-    ['/research/', '.method-toggle, .tl-link'],
-    ['/', '.hero-action__visual']
+    ['/research/', '.method-toggle, .tl-link']
   ]) {
     await page.goto(route!)
     const control = page.locator(selector!).first()
@@ -817,14 +797,6 @@ test('main titles rise once without hiding their content', async ({ page }) => {
     await measureRiseProgression(heading, 'hero-title-rise', route)
   }
 
-  await page.goto('/')
-  await waitForHydration(page)
-  const heroCopy = page.locator('.home-hero-typewriter')
-  await expect(heroCopy).toHaveCSS('animation-name', 'home-title-rise')
-  await expect(heroCopy).toHaveCSS('animation-iteration-count', '1')
-  await expect(heroCopy.locator('.home-hero-typewriter-glyph').first()).toHaveCSS('visibility', 'visible')
-  await expect(heroCopy.locator('.home-hero-typewriter-glyph').last()).toHaveCSS('visibility', 'visible')
-  await measureRiseProgression(heroCopy, 'home-title-rise', '/')
 })
 
 test('major section headings enter once on viewport entry and stay settled when scrolling back', async ({ page }) => {

@@ -2,11 +2,8 @@ export const TYPEWRITER_TIMINGS = {
   charMs: 70,
   punctuationPauseMs: 200,
   sentencePauseMs: 300,
-  linePauseMs: 160,
-  actionsMs: 320
+  linePauseMs: 160
 } as const
-
-export type HomeHeroIntroState = 'typing' | 'revealing-actions' | 'complete'
 
 const punctuationChars = new Set(['，', ',', '、', ';', '；', ':', '：'])
 const sentenceChars = new Set(['。', '.', '！', '!', '？', '?', '…', '—'])
@@ -20,8 +17,8 @@ export interface TypewriterLine {
 export interface HomeHeroIntroTimeline {
   greeting: TypewriterLine
   statement: TypewriterLine
+  statementStartsMs: number
   typingMs: number
-  completeMs: number
 }
 
 export function buildTypewriterLine(text: string): TypewriterLine {
@@ -42,20 +39,14 @@ export function buildTypewriterLine(text: string): TypewriterLine {
 export function buildHomeHeroIntroTimeline(greeting: string, statement: string): HomeHeroIntroTimeline {
   const greetingLine = buildTypewriterLine(greeting)
   const statementLine = buildTypewriterLine(statement)
-  const typingMs = greetingLine.totalMs + TYPEWRITER_TIMINGS.linePauseMs + statementLine.totalMs
+  const statementStartsMs = greetingLine.totalMs + TYPEWRITER_TIMINGS.linePauseMs
 
   return {
     greeting: greetingLine,
     statement: statementLine,
-    typingMs,
-    completeMs: typingMs + TYPEWRITER_TIMINGS.actionsMs
+    statementStartsMs,
+    typingMs: statementStartsMs + statementLine.totalMs
   }
-}
-
-export function getHomeHeroIntroState(elapsedMs: number, timeline: HomeHeroIntroTimeline): HomeHeroIntroState {
-  if (elapsedMs < timeline.typingMs) return 'typing'
-  if (elapsedMs < timeline.completeMs) return 'revealing-actions'
-  return 'complete'
 }
 
 export function getTypewriterReveal(line: TypewriterLine, elapsedMs: number): number {

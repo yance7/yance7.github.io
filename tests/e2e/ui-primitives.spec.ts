@@ -1,69 +1,4 @@
 import { expect, test } from '@playwright/test'
-import { waitForHydration } from './helpers/hydration'
-
-for (const variant of ['primary', 'secondary']) {
-  test(`@pointer-refinement Hero ${variant} press keeps its hit area and label stable`, async ({ page }) => {
-    await page.goto('/')
-    test.skip(!(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)), 'fine pointer only')
-    const root = page.locator('html')
-    await expect(root).toHaveAttribute('data-home-hero-photo-ready', 'true')
-    await waitForHydration(page)
-    await expect(root).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/)
-    await page.evaluate(() => document.fonts.ready)
-    await expect(page.locator('.home-hero-actions')).toHaveCSS('opacity', '1')
-    const action = page.locator(`.hero-action.${variant}`)
-    const label = action.locator('.hero-action__label')
-    const baseline = await action.evaluate(element => ({
-      width: (element as HTMLElement).offsetWidth,
-      height: (element as HTMLElement).offsetHeight
-    }))
-    await action.hover({ position: { x: 8, y: 8 } })
-    await page.mouse.down()
-    if (variant === 'primary') {
-      await expect.poll(() => action.evaluate(element => {
-        const matrix = new DOMMatrixReadOnly(getComputedStyle(element).transform)
-        return { scale: Number(matrix.a.toFixed(3)), y: Number(matrix.m42.toFixed(1)) }
-      })).toEqual({ scale: .985, y: 1 })
-    } else {
-      await expect(action).toHaveCSS('transform', 'none')
-    }
-    await expect(label).toHaveCSS('transform', 'none')
-    const pressed = await action.evaluate(element => ({
-      width: (element as HTMLElement).offsetWidth,
-      height: (element as HTMLElement).offsetHeight,
-      hitHeight: element.getBoundingClientRect().height
-    }))
-    expect(pressed.width).toBe(baseline.width)
-    expect(pressed.height).toBe(baseline.height)
-    expect(pressed.hitHeight).toBeGreaterThanOrEqual(44)
-    await page.mouse.move(0, 0)
-    await page.mouse.up()
-  })
-}
-
-for (const preference of ['reduced motion', 'forced colors', 'coarse pointer'] as const) {
-  test(`@pointer-refinement both Hero actions keep static feedback under ${preference}`, async ({ page }) => {
-    if (preference === 'coarse pointer') {
-      test.skip(!(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)), 'coarse pointer only')
-    } else {
-      await page.emulateMedia(preference === 'reduced motion'
-        ? { reducedMotion: 'reduce' }
-        : { forcedColors: 'active' })
-    }
-    await page.goto('/')
-    for (const action of await page.locator('.hero-action').all()) {
-      await action.hover()
-      await page.mouse.down()
-      await expect(action).toHaveCSS('transform', 'none')
-      for (const layer of await action.locator('span').all()) {
-        await expect(layer).toHaveCSS('transform', 'none')
-      }
-      await expect(action.locator('.hero-action__visual')).toHaveCSS('translate', 'none')
-      await page.mouse.move(0, 0)
-      await page.mouse.up()
-    }
-  })
-}
 
 for (const preference of ['reduced motion', 'forced colors'] as const) {
   test(`@pointer-refinement shared buttons keep static feedback under ${preference}`, async ({ page }) => {
@@ -267,27 +202,25 @@ test('metric surfaces refine their boundary without adding elevation', async ({ 
   expect(numberMetrics.lineHeight).toBeLessThan(numberMetrics.fontSize)
 })
 
-test('shared control hover keeps Hero hit areas stable and theme lift restrained', async ({ page }) => {
+test('theme control lifts on hover and keeps its hit area stable', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('html')).toHaveAttribute('data-vue-enhanced', 'true')
   const finePointer = await page.evaluate(() => window.matchMedia('(hover: hover) and (pointer: fine)').matches)
   test.skip(!finePointer, 'Hover lift is only observable on fine-pointer projects')
 
-  for (const selector of ['.theme-orbit', '.hero-action']) {
-    const control = page.locator(selector).first()
-    const baseline = await control.evaluate(element => ({
-      width: (element as HTMLElement).offsetWidth,
-      height: (element as HTMLElement).offsetHeight
-    }))
-    await control.hover()
-    await expect.poll(() => control.evaluate((element) => {
-      const transform = getComputedStyle(element).transform
-      return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42
-    })).toBe(-1)
-    const hovered = await control.evaluate(element => ({
-      width: (element as HTMLElement).offsetWidth,
-      height: (element as HTMLElement).offsetHeight
-    }))
-    expect(hovered).toEqual(baseline)
-  }
+  const control = page.getByRole('button', { name: /^切换到[亮暗]色主题/u })
+  const baseline = await control.evaluate(element => ({
+    width: (element as HTMLElement).offsetWidth,
+    height: (element as HTMLElement).offsetHeight
+  }))
+  await control.hover()
+  await expect.poll(() => control.evaluate((element) => {
+    const transform = getComputedStyle(element).transform
+    return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42
+  })).toBe(-1)
+  const hovered = await control.evaluate(element => ({
+    width: (element as HTMLElement).offsetWidth,
+    height: (element as HTMLElement).offsetHeight
+  }))
+  expect(hovered).toEqual(baseline)
 })
