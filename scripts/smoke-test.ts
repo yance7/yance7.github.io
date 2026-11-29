@@ -223,7 +223,7 @@ for (const entry of pageEntries) {
 }
 
 const sitemap = read('sitemap.xml')
-assert((sitemap.match(/<url>/g) ?? []).length === localizedSitemapEntries.length, 'sitemap URL 数量不是 18')
+assert((sitemap.match(/<url>/g) ?? []).length === localizedSitemapEntries.length, `sitemap URL 数量不是 ${localizedSitemapEntries.length}`)
 assert((sitemap.match(/<xhtml:link/g) ?? []).length === localizedSitemapEntries.length * 4, 'sitemap hreflang 数量不正确')
 assert(!sitemap.includes('/404.html'), 'sitemap 不应包含 404')
 assert(!sitemap.includes('.html'), 'sitemap 只应包含正式目录 URL')

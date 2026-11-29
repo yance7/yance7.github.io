@@ -43,6 +43,11 @@ on:
         required: false
         default: false
         type: boolean
+      run_wooden_fish_audio_stress:
+        description: 'Run ten rounds of native wooden fish audio on Linux Firefox'
+        required: false
+        default: false
+        type: boolean
       run_full_audit:
         description: 'Run the complete quality audit on manual dispatch; stress-only dispatches do not satisfy the PR audit'
         required: false
@@ -53,7 +58,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: quality-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && (inputs.run_poster_retry_stress && 'poster-retry-stress' || inputs.run_home_motion_stress && 'home-motion-stress' || inputs.run_pointer_stress && 'pointer-stress' || inputs.run_particle_stress && 'particle-stress' || inputs.run_visual_stress && 'visual-stress' || inputs.update_visual_snapshots && 'visual-snapshot-review' || 'full') || 'full' }}
+  group: quality-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && (inputs.run_poster_retry_stress && 'poster-retry-stress' || inputs.run_home_motion_stress && 'home-motion-stress' || inputs.run_pointer_stress && 'pointer-stress' || inputs.run_particle_stress && 'particle-stress' || inputs.run_visual_stress && 'visual-stress' || inputs.run_wooden_fish_audio_stress && 'wooden-fish-audio-stress' || inputs.update_visual_snapshots && 'visual-snapshot-review' || 'full') || 'full' }}
   cancel-in-progress: true
 
 jobs:
@@ -467,6 +472,10 @@ jobs:
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-desktop-header
         run: npm run test:e2e -- tests/e2e/adaptive-header.spec.ts --project=webkit-desktop --workers=4 --retries=0
+      - name: WebKit desktop wooden fish quality
+        env:
+          PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-desktop-wooden-fish
+        run: npm run test:e2e -- tests/e2e/wooden-fish.spec.ts --project=webkit-desktop --workers=1 --retries=0
       - name: WebKit desktop motion system quality
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-desktop-motion
@@ -535,6 +544,10 @@ jobs:
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-mobile-header
         run: npm run test:e2e -- tests/e2e/adaptive-header.spec.ts --project=webkit-mobile --workers=4 --retries=0
+      - name: WebKit mobile wooden fish quality
+        env:
+          PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-mobile-wooden-fish
+        run: npm run test:e2e -- tests/e2e/wooden-fish.spec.ts --project=webkit-mobile --workers=1 --retries=0
       - name: WebKit mobile motion system quality
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/webkit-mobile-motion
@@ -626,6 +639,16 @@ jobs:
       - *audit-download
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium firefox
+      - &firefox-audio-output
+        name: Provide an audio output for headless Firefox
+        run: |
+          sudo apt-get install --no-install-recommends --yes pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          # This virtual output uses a 50ms maximum buffer with norewinds enabled.
+          pactl load-module module-null-sink sink_name=playwright_firefox norewinds=1
+          pactl set-default-sink playwright_firefox
+          test "$(pactl get-default-sink)" = playwright_firefox
+          pactl list short sinks
       - name: Firefox SEO metadata quality
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/firefox-seo-metadata
@@ -644,6 +667,35 @@ jobs:
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/android
         run: npm run test:e2e -- --project=chromium-android-smoke --workers=2 --retries=0
+      - *audit-evidence
+
+  wooden-fish-audio-stress:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_wooden_fish_audio_stress == true }}
+    runs-on: ubuntu-24.04
+    env: *audit-preview
+    steps:
+      - *audit-checkout
+      - *audit-node
+      - *audit-npm
+      - *audit-fonts
+      - name: Build and smoke test the production target
+        run: |
+          npm run build
+          npm run smoke
+      - name: Install Playwright Firefox
+        run: npx playwright install --with-deps firefox
+      - *firefox-audio-output
+      - name: Verify native wooden fish audio
+        env:
+          PLAYWRIGHT_OUTPUT_DIR: test-results/wooden-fish-audio-stress
+          PLAYWRIGHT_JSON_OUTPUT_FILE: test-results/wooden-fish-firefox-report.json
+          MOZ_LOG: 'timestamp,cubeb:4,AudioStream:4'
+          DEBUG: 'pw:browser'
+        shell: bash
+        run: |
+          mkdir -p test-results
+          pactl list short sink-inputs
+          npm run test:e2e -- tests/e2e/wooden-fish.spec.ts --project=firefox-desktop-smoke --workers=2 --repeat-each=10 --retries=0 --reporter=line,json 2>&1 | tee test-results/wooden-fish-firefox.log
       - *audit-evidence
 
   audit-visual:

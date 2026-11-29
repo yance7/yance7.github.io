@@ -691,33 +691,29 @@ test('concert pointer input cancels a queued button destination', async ({ page 
 
 test('concert edge centers and button movement preserve the document position', async ({ page }) => {
   await page.goto('/concerts/')
+  await waitForHydration(page)
   await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', 'ready')
   const rail = page.locator('.concert-archive-rail')
   const next = page.locator('[data-rail-direction="next"]')
   const previous = page.locator('[data-rail-direction="previous"]')
+  await expect(rail).toHaveAttribute('data-rail-ready', 'true')
   // Keep Playwright's setup scroll immediate so the click only exercises rail movement.
   await page.addStyleTag({ content: 'html { scroll-behavior: auto !important; }' })
   await next.evaluate(button => button.scrollIntoView({ block: 'center', behavior: 'instant' }))
   await expect.poll(() => edgeGap(rail, 0, 'start')).toBeLessThanOrEqual(4)
-  await next.hover()
-  await expect.poll(() => next.evaluate(async button => {
-    const before = button.getBoundingClientRect()
-    const beforeY = scrollY
-    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
-    const after = button.getBoundingClientRect()
-    return after.top >= 0 && after.bottom <= innerHeight
-      && Math.abs(before.top - after.top) < .5
-      && Math.abs(before.bottom - after.bottom) < .5
-      && Math.abs(beforeY - scrollY) < .5
-  })).toBe(true)
-  // Let Playwright finish any click setup scrolling before measuring the real interaction.
-  await next.click({ trial: true })
-  const initialY = await page.evaluate(() => scrollY)
   const firstReachableIndex = await nextDestinationIndex(rail, 1)
   expect(firstReachableIndex).toBeGreaterThan(0)
+  // Measure from the actual press, after Playwright has brought the control into view.
+  await next.evaluate(button => {
+    button.addEventListener('pointerdown', event => {
+      if (event.isTrusted) button.setAttribute('data-press-scroll-y', String(scrollY))
+    }, { capture: true, once: true })
+  })
   await next.click()
+  const initialY = await next.getAttribute('data-press-scroll-y')
+  expect(initialY).not.toBeNull()
   await expect.poll(() => centerError(rail, firstReachableIndex)).toBeLessThanOrEqual(2)
-  expect(Math.abs(await page.evaluate(() => scrollY) - initialY)).toBeLessThanOrEqual(2)
+  expect(Math.abs(await page.evaluate(() => scrollY) - Number(initialY))).toBeLessThanOrEqual(2)
   await previous.click()
   await expect.poll(() => edgeGap(rail, 0, 'start')).toBeLessThanOrEqual(4)
   await rail.evaluate(element => element.scrollTo({ left: element.scrollWidth, behavior: 'instant' }))

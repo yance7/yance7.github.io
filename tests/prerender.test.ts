@@ -24,7 +24,7 @@ describe('build-time page rendering', () => {
       result: await renderPage(context)
     })))
 
-    expect(rendered).toHaveLength(15)
+    expect(rendered).toHaveLength(18)
     for (const { page, locale, result } of rendered) {
       expect(result.modules).toBeInstanceOf(Set)
       if (page === 'home') {

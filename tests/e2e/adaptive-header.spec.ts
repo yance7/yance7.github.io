@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { waitForHydration } from './helpers/hydration'
 
 test.describe.configure({ retries: 0 })
 
@@ -137,8 +138,7 @@ test('floating header uses translucent glass, compact geometry, and stable brand
 
   const light = await readSurfaceMetrics()
   expect(light.backgroundToken).toMatch(/(?:250|#fafbf9)/i)
-  expect(light.alpha).toBeGreaterThanOrEqual(.77)
-  expect(light.alpha).toBeLessThanOrEqual(.79)
+  expect(light.alpha).toBeCloseTo(.72, 2)
   expect(light.backdropFilter).toContain('blur(20px)')
   expect(light.backdropFilter).toMatch(/saturate\((?:125%|1\.25)\)/)
   expect(light.surfaceHeight).toBeGreaterThanOrEqual(59)
@@ -163,8 +163,7 @@ test('floating header uses translucent glass, compact geometry, and stable brand
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   const dark = await readSurfaceMetrics()
   expect(dark.backgroundToken).toMatch(/(?:14|#0e161b)/i)
-  expect(dark.alpha).toBeGreaterThanOrEqual(.73)
-  expect(dark.alpha).toBeLessThanOrEqual(.75)
+  expect(dark.alpha).toBeCloseTo(.68, 2)
 })
 
 test('floating header hover and focus preserve navigation geometry', async ({ page }) => {
@@ -397,15 +396,15 @@ for (const locale of midWidthLocales) {
         expect(geometry.overflow, `${context} document overflow`).toBeLessThanOrEqual(0)
 
         const links = page.locator('.nav-rail a')
-        await expect(links, `${context} nav count`).toHaveCount(6)
+        await expect(links, `${context} nav count`).toHaveCount(7)
         // WebKit's sequential-focus start point can begin mid-header, so raw Tab
         // traversal is engine-dependent. Assert each link sits in the natural tab
         // order (tabIndex 0) and accepts keyboard focus directly instead.
         const tabbable = await links.evaluateAll((els) => els.every((el) => el.tabIndex === 0 && !el.closest('[inert]')))
         expect(tabbable, `${context} nav tabbable`).toBe(true)
-        for (let index = 0; index < 6; index += 1) {
-          await links.nth(index).focus()
-          await expect(links.nth(index), `${context} nav ${index} focusable`).toBeFocused()
+        for (const link of await links.all()) {
+          await link.focus()
+          await expect(link, `${context} nav link focusable`).toBeFocused()
         }
       }
     })
@@ -417,11 +416,24 @@ test('mid-width Concerts link is clickable and navigates', async ({ page }) => {
   await page.goto('/en/research/')
   await waitForReady(page)
 
-  const concerts = page.locator('.nav-rail a').last()
+  const concerts = page.locator('.nav-rail').getByRole('link', { name: /Concerts/u })
   await expect(concerts).toContainText('Concerts')
   await expect(concerts).toBeVisible()
   await concerts.click()
   await expect(page).toHaveURL(/\/en\/concerts\/$/)
+})
+
+test('mid-width Others link remains clickable in the floating header', async ({ page }) => {
+  await page.setViewportSize({ width: 1050, height: 900 })
+  await page.goto('/en/research/')
+  await waitForHydration(page)
+  await scrollHeader(page, 260)
+  await waitForFloatingSurfaceSettled(page)
+
+  const others = page.locator('.nav-rail').getByRole('link', { name: /Others/u })
+  await expect(others).toHaveAttribute('href', '/en/others/')
+  await others.click()
+  await expect(page).toHaveURL(/\/en\/others\/$/u)
 })
 
 test('floating header preserves light and dark themes and reduced-motion state changes', async ({ page }) => {
@@ -486,6 +498,133 @@ test('mobile floating header keeps controls touchable and preserves the existing
   await page.locator('.mobile-menu-close').click()
   await expect(page.locator('.mobile-menu-overlay')).toHaveCount(0)
   await expect(header.locator('.menu-trigger')).toBeFocused()
+})
+
+test('Escape closes the tablet menu before an entrance frame can render', async ({ page }) => {
+  await page.setViewportSize({ width: 761, height: 900 })
+  await page.goto('/zh-hk/research/')
+  await waitForReady(page)
+  await waitForHydration(page)
+
+  const trigger = page.locator('.menu-trigger')
+  const shell = page.locator('.site-shell')
+  const dialog = page.getByRole('dialog', { name: '流動版導覽' })
+  const overflowBefore = await page.locator('body').evaluate(element => element.style.overflow)
+  await trigger.focus()
+
+  // Hold animation frames while the browser continues to deliver keyboard input.
+  const restoreFrames = await page.evaluateHandle(() => {
+    const original = window.requestAnimationFrame
+    window.requestAnimationFrame = () => 0
+    return () => { window.requestAnimationFrame = original }
+  })
+
+  try {
+    await page.keyboard.press('Enter')
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+    await expect(dialog).toHaveClass(/\bmobile-menu-enter-from\b/)
+    await expect(shell).toHaveAttribute('inert', '')
+    await expect(page.locator('body')).toHaveCSS('overflow', 'hidden')
+
+    const firstLink = dialog.getByRole('link').first()
+    await firstLink.focus()
+    await expect(firstLink).toBeFocused()
+    await page.keyboard.press('Escape')
+
+    await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    await expect(dialog).toHaveCount(0)
+    await expect(shell).not.toHaveAttribute('inert')
+    await expect.poll(() => page.locator('body').evaluate(element => element.style.overflow)).toBe(overflowBefore)
+    await expect(trigger).toBeFocused()
+  } finally {
+    await restoreFrames.evaluate(restore => restore())
+    await restoreFrames.dispose()
+  }
+})
+
+for (const viewport of [{ width: 320, height: 568 }, { width: 740, height: 390 }]) {
+  test(`short mobile menu scrolls without moving its close control at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/en/research/')
+    await waitForHydration(page)
+
+    const trigger = page.getByRole('button', { name: 'Open navigation' })
+    await trigger.click()
+    const dialog = page.getByRole('dialog', { name: 'Mobile navigation' })
+    const close = dialog.getByRole('button', { name: 'Close navigation' })
+    const navigation = dialog.getByRole('navigation', { name: 'Mobile navigation' })
+    const links = navigation.getByRole('link')
+
+    await expect(close).toBeFocused()
+    await expect(dialog).toHaveCSS('transform', 'none')
+    await expect(links.first()).toBeInViewport({ ratio: .99 })
+    const closeBounds = () => close.evaluate(element => {
+      const { top, bottom } = element.getBoundingClientRect()
+      return { top, bottom }
+    })
+    const before = await closeBounds()
+    const firstTop = await links.first().evaluate(element => element.getBoundingClientRect().top)
+    expect(firstTop).toBeGreaterThanOrEqual(before.bottom)
+    const documentTop = await page.evaluate(() => window.scrollY)
+
+    await page.keyboard.press('Shift+Tab')
+    await expect(links.last()).toBeFocused()
+    await expect(links.last()).toBeInViewport({ ratio: .99 })
+    await expect.poll(() => navigation.evaluate(element => element.scrollTop)).toBeGreaterThan(0)
+    await expect(close).toBeInViewport({ ratio: 1 })
+    const after = await closeBounds()
+    expect(Math.abs(after.top - before.top)).toBeLessThanOrEqual(1)
+    expect(Math.abs(after.bottom - before.bottom)).toBeLessThanOrEqual(1)
+    expect(await page.evaluate(() => window.scrollY)).toBe(documentTop)
+
+    await close.click()
+    await expect(dialog).toHaveCount(0)
+    await expect(trigger).toBeFocused()
+  })
+}
+
+test('mobile theme press survives prerendered header takeover', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 })
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  let markEntryRequested!: () => void
+  let releaseEntry!: () => void
+  const entryRequested = new Promise<void>((resolve) => { markEntryRequested = resolve })
+  const entryGate = new Promise<void>((resolve) => { releaseEntry = resolve })
+  await page.route(/\/assets\/vue\/main-[^/]+\.js$/u, async (route) => {
+    markEntryRequested()
+    await entryGate
+    await route.continue()
+  })
+
+  const theme = page.locator('.theme-orbit')
+  const left = () => theme.evaluate(element => element.getBoundingClientRect().left)
+  let pressed = false
+  try {
+    await page.goto('/', { waitUntil: 'commit' })
+    await entryRequested
+    await expect(page.locator('body')).not.toHaveAttribute('data-hydrated', 'true')
+    await expect(page.locator('.nav-rail')).toBeVisible()
+    await expect(page.locator('.menu-trigger')).toBeHidden()
+    await expect(theme).toHaveAttribute('aria-pressed', 'false')
+    const before = await left()
+
+    await theme.hover()
+    await page.mouse.down()
+    pressed = true
+    releaseEntry()
+    await waitForHydration(page)
+    await page.mouse.up()
+    pressed = false
+
+    await expect(theme).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    expect(await left()).toBeCloseTo(before, 1)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  } finally {
+    releaseEntry()
+    if (pressed) await page.mouse.up()
+  }
 })
 
 test('adaptive header catches fragment scrolling after sentinel observation', async ({ page }) => {
@@ -607,10 +746,13 @@ for (const [route, targetSelector] of adaptiveHeaderDeepLinks) {
   test(`adaptive header keeps deep-link anchor stable: ${route}`, async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 900 })
     await page.goto(route)
+    await waitForHydration(page)
     await waitForReady(page)
     const target = page.locator(targetSelector)
     await expect(target).toBeAttached()
 
+    await expect(page.locator('html')).not.toHaveAttribute('data-initial-hash')
+    await expect(target).toBeInViewport()
     await expect(page.locator('.site-nav')).toHaveAttribute('data-header-state', 'floating')
     await expect.poll(() => target.evaluate((element) => {
       const header = document.querySelector<HTMLElement>('.site-nav')
@@ -697,7 +839,7 @@ for (const locale of tabletLocales) {
       const dialog = page.locator('.mobile-menu-overlay')
       await expect(dialog).toBeVisible()
       const links = dialog.locator('.mobile-menu a')
-      await expect(links).toHaveCount(6)
+      await expect(links).toHaveCount(7)
       await links.first().focus()
       await expect(links.first(), `${locale.name} ${width}px first nav link focus`).toBeFocused()
       await page.keyboard.press('Escape')
@@ -748,12 +890,12 @@ for (const width of [821, 900]) {
       expect(geometry.overflow, `${context} horizontal overflow`).toBeLessThanOrEqual(0)
 
       const links = page.locator('.nav-rail a')
-      await expect(links).toHaveCount(6)
+      await expect(links).toHaveCount(7)
       const tabbable = await links.evaluateAll((els) => els.every((el) => el.tabIndex === 0 && !el.closest('[inert]')))
       expect(tabbable, `${context} nav tabbable`).toBe(true)
-      for (let index = 0; index < 6; index += 1) {
-        await links.nth(index).focus()
-        await expect(links.nth(index), `${context} nav ${index} focusable`).toBeFocused()
+      for (const link of await links.all()) {
+        await link.focus()
+        await expect(link, `${context} nav link focusable`).toBeFocused()
       }
       await page.locator('.theme-orbit').focus()
       await expect(page.locator('.theme-orbit'), `${context} theme focusable`).toBeFocused()
@@ -791,14 +933,19 @@ test('tablet navigation stays available without JavaScript at 641px', async ({ b
 
   const links = page.locator('.nav-rail a')
   await expect(page.locator('.nav-rail')).toBeVisible()
-  await expect(links).toHaveCount(6)
+  await expect(links).toHaveCount(7)
   await expect(page.locator('.menu-trigger')).toBeHidden()
   await expect(page.locator('.locale-switcher-mobile')).toBeVisible()
   await expect(page.locator('.theme-orbit')).toBeHidden()
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow).toBeLessThanOrEqual(0)
 
-  await links.last().click()
+  const rail = page.locator('.nav-rail')
+  const others = rail.getByRole('link', { name: /Others/u })
+  await expect(others).toHaveAttribute('href', '/en/others/')
+  await others.focus()
+  await expect(others).toBeFocused()
+  await rail.getByRole('link', { name: /Concerts/u }).click()
   await expect(page).toHaveURL(/\/en\/concerts\/$/)
   await context.close()
 })
@@ -819,7 +966,7 @@ test('tablet prerendered navigation switches to the menu after delayed takeover'
     await page.goto('/en/research/', { waitUntil: 'commit' })
     await entryRequested
     await expect(page.locator('.nav-rail')).toBeVisible()
-    await expect(page.locator('.nav-rail a')).toHaveCount(6)
+    await expect(page.locator('.nav-rail a')).toHaveCount(7)
     await expect(page.locator('.menu-trigger')).toBeHidden()
   } finally {
     releaseEntry()

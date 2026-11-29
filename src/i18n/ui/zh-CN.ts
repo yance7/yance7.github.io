@@ -17,6 +17,14 @@ export const zhCNMessages = {
   poster: { loading: '正在加载海报', failed: '海报预览暂不可用', retry: '重试图片', original: '查看原图' },
   empty: { honors: '这一分类暂时没有记录。', viewAll: '查看全部', works: '作品正在整理中，欢迎稍后回来看看。', concerts: '暂时还没有演唱会记录。', selectedWork: '精选内容正在整理中，可先浏览其他档案。' },
   status: { active: '进行中', published: '已发表', completed: '已完成', deployed: '已部署', 'open-source': '开放源码', planned: '计划中', archived: '已归档' },
+  woodenFish: {
+    title: '电子木鱼',
+    strike: '敲击木鱼',
+    count: '敲击次数',
+    mute: '静音',
+    noScript: '启用 JavaScript 后可敲击木鱼并计数。',
+    unavailable: '声音暂不可用，敲击会继续计数。'
+  },
   page: {
     home: {
       kicker: '个人档案 / 北京 · 2026',
@@ -41,6 +49,7 @@ export const zhCNMessages = {
     honors: { kicker: '荣誉', title: '一步一步往上爬', copy: '奖项是坐标，不是终点；真正重要的是仍然保持向上的惯性。' },
     research: { kicker: '研究', title: '我不完美的梦，你陪着我想', copy: '从智慧农业到可解释 AI，把论文里的模型推向浏览器里能点开的产品。' },
     works: { kicker: '作品', title: '因为我已慢慢懂，努力就能成功', copy: '三个持续构建的小世界，记录想法如何离开纸面，成为可以使用或继续生长的成果。' },
-    concerts: { kicker: '演唱会', title: '缘分让我们相遇乱世以外', copy: '演唱会足迹与海报，记录那些被灯光和合唱重新定义的夜晚。' }
+    concerts: { kicker: '演唱会', title: '缘分让我们相遇乱世以外', copy: '演唱会足迹与海报，记录那些被灯光和合唱重新定义的夜晚。' },
+    others: { kicker: '互动', title: '其他', copy: '敲击电子木鱼，按自己的节奏计数。' }
   }
 } satisfies UiMessages

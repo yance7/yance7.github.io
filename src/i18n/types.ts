@@ -1,4 +1,5 @@
 import type { PageKey } from '../data/pageRegistry.ts'
+import type { WoodenFishCopy } from '../data/others.ts'
 
 export type Locale = 'zh-CN' | 'zh-HK' | 'en'
 
@@ -164,6 +165,7 @@ export interface UiMessages {
   poster: { loading: string; failed: string; retry: string; original: string }
   empty: { honors: string; viewAll: string; works: string; concerts: string; selectedWork: string }
   status: Record<string, string>
+  woodenFish: WoodenFishCopy
   page: Record<PageKey, {
     kicker: string
     title: string

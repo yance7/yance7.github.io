@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { prepareMainForFullCapture } from './helpers/visual-ready'
 
-const routes = ['index', 'academics', 'honors', 'research', 'works', 'concerts'] as const
+const routes = ['index', 'academics', 'honors', 'research', 'works', 'concerts', 'others'] as const
 const visualContentContracts: Partial<Record<typeof routes[number], Array<[selector: string, count: number]>>> = {
   academics: [['.metric-card', 4], ['.ap-row', 12]],
   research: [['.tl-item', 5], ['.toolchain-group', 3]]

@@ -1,3 +1,4 @@
+import argparse
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
@@ -83,6 +84,17 @@ def draw_metric_panel(draw, x, y, lines, ink, gold, aqua):
         draw.text((x + 190, yy - 5), value, font=font(24, bold=True), fill=color)
 
 
+def draw_wooden_fish(draw):
+    draw.ellipse((755, 446, 1070, 477), fill='#C3A285')
+    draw.ellipse((808, 306, 1035, 453), fill='#9C5F3C', outline='#673921', width=3)
+    draw.ellipse((780, 340, 963, 453), fill='#A56945')
+    draw.arc((819, 313, 1025, 435), 174, 320, fill='#DAAA78', width=3)
+    draw.arc((837, 325, 1006, 424), 198, 316, fill='#CC9465', width=2)
+    draw.arc((807, 341, 1038, 428), 3, 174, fill='#4F2B1C', width=9)
+    draw.line((953, 303, 1070, 262), fill='#683B26', width=10)
+    draw.ellipse((936, 289, 974, 318), fill='#805035', outline='#683B26', width=2)
+
+
 def render_card(slug, kicker, title, subtitle, detail, accent, image=None, collage=False):
     base = base_card(accent)
     draw = ImageDraw.Draw(base)
@@ -109,6 +121,8 @@ def render_card(slug, kicker, title, subtitle, detail, accent, image=None, colla
         boxes = [(735, 270, 900, 375), (915, 270, 1080, 375), (735, 387, 900, 492), (915, 387, 1080, 492)]
         for path, box in zip(paths, boxes):
             paste_image(base, path, box)
+    elif slug == 'others':
+        draw_wooden_fish(draw)
     else:
         draw_metric_panel(draw, 735, 270, [('ARCHIVE', slug.upper(), gold), ('STATUS', 'ONLINE', aqua), ('YEAR', '2026', ink)], ink, gold, aqua)
 
@@ -126,8 +140,15 @@ def main():
         ('research', 'YANCE / RESEARCH', 'Evidence.', 'Deep Learning × Smart Agriculture', '99.29% · FISHFRESHNET V2 · 2 PAPERS', (121, 217, 201)),
         ('works', 'WORKS / PRODUCT EXPERIENCE', 'FreshEye.', 'Research → Product', 'UPLOAD · RESULT · GRAD-CAM · PDF', (121, 217, 201)),
         ('concerts', 'CONCERTS / LIVE ARCHIVE', 'Listen.', 'A record of nights in light and sound', '2024 — 2026 · POSTER MOSAIC', (198, 151, 78)),
+        ('others', 'YANCE / OTHERS', 'Wooden fish.', 'Play and count each strike', '', (198, 151, 78)),
+        ('card', 'PERSONAL ARCHIVE / 2026', 'Yance.', 'RESEARCHER · BUILDER · MUSIC LISTENER', 'DEEP LEARNING / SMART AGRICULTURE / PRODUCTS', (121, 217, 201)),
     ]
+    parser = argparse.ArgumentParser(description='Generate the page-specific sharing images')
+    parser.add_argument('slug', nargs='?', choices=[card[0] for card in cards])
+    slug_filter = parser.parse_args().slug
     for slug, kicker, title, subtitle, detail, accent in cards:
+        if slug_filter and slug != slug_filter:
+            continue
         render_card(
             slug,
             kicker,
@@ -138,7 +159,6 @@ def main():
             image='case-studies/fresheye-og-cover.png' if slug == 'works' else None,
             collage=slug == 'concerts',
         )
-    render_card('card', 'PERSONAL ARCHIVE / 2026', 'Yance.', 'RESEARCHER · BUILDER · MUSIC LISTENER', 'DEEP LEARNING / SMART AGRICULTURE / PRODUCTS', (121, 217, 201))
     print('generated page-specific OG cards in', ASSET_ROOT)
 
 
