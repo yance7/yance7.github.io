@@ -135,7 +135,8 @@ test.describe('font readiness observation', () => {
   const start = Date.UTC(2026, 9, 19)
 
   test.beforeEach(async ({ page }) => {
-    await page.clock.install({ time: start })
+    // The installed clock ticks while Playwright sends the separate pause command.
+    await page.clock.install({ time: start - 60_000 })
     await page.clock.pauseAt(start)
     await page.setContent('<html data-fonts-ready="loading"><body></body></html>')
   })
