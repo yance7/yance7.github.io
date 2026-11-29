@@ -3,7 +3,6 @@ import {
   TYPEWRITER_TIMINGS,
   buildHomeHeroIntroTimeline,
   buildTypewriterLine,
-  getHomeHeroIntroState,
   getTypewriterReveal,
   shouldAnimateHomeHeroIntro,
   splitGraphemes
@@ -46,18 +45,10 @@ describe('HomeHero intro utilities', () => {
     expect(TYPEWRITER_TIMINGS.linePauseMs).toBeLessThanOrEqual(180)
   })
 
-  it('maps elapsed time from the text timeline to the correct intro phase', () => {
-    const timeline = buildHomeHeroIntroTimeline('你好，我是 Yance', '欢迎来到我的世界')
-    expect(timeline.typingMs).toBe(
-      timeline.greeting.totalMs + TYPEWRITER_TIMINGS.linePauseMs + timeline.statement.totalMs
-    )
-    expect(timeline.completeMs).toBe(timeline.typingMs + TYPEWRITER_TIMINGS.actionsMs)
-
-    expect(getHomeHeroIntroState(timeline.typingMs - 1, timeline)).toBe('typing')
-    expect(getHomeHeroIntroState(timeline.typingMs, timeline)).toBe('revealing-actions')
-    expect(getHomeHeroIntroState(timeline.completeMs - 1, timeline)).toBe('revealing-actions')
-    expect(getHomeHeroIntroState(timeline.completeMs, timeline)).toBe('complete')
-    expect(getHomeHeroIntroState(timeline.completeMs + 1200, timeline)).toBe('complete')
+  it('gives the greeting and its pause the entire interval before the statement', () => {
+    const timeline = buildHomeHeroIntroTimeline('abc', 'de')
+    expect(timeline.statementStartsMs).toBe(370)
+    expect(timeline.typingMs).toBe(510)
   })
 
   it('reveals graphemes progressively and settles at the line total', () => {

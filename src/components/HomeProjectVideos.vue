@@ -32,6 +32,7 @@ function fail(video: HTMLVideoElement) {
   if (failed.has(video)) return
   failed.add(video)
   video.pause()
+  delete video.dataset.frameReady
   video.removeAttribute('src')
   video.load()
 }
@@ -56,6 +57,10 @@ function sync() {
 function mediaError(event: Event) {
   const video = event.currentTarget as HTMLVideoElement
   if (video.error) fail(video)
+}
+function showVideoFrame(event: Event) {
+  const video = event.currentTarget as HTMLVideoElement
+  if (!failed.has(video)) video.dataset.frameReady = 'true'
 }
 onMounted(() => {
   media = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -82,7 +87,16 @@ onBeforeUnmount(() => {
   <section ref="root" class="home-projects" data-home-hero-control>
     <div class="home-projects__rail">
       <div v-for="project in projects" :key="project.file" class="home-project-video" :class="`home-project-video--${project.file}`">
-        <video :poster="`/assets/images/home-projects/${project.file}.jpg`" :data-src="`/assets/videos/home-projects/${project.file}.mp4`" width="1200" height="840" muted loop playsinline preload="none" aria-hidden="true" @error="mediaError"></video>
+        <img
+          class="home-project-video__poster"
+          :src="`/assets/images/home-projects/${project.file}.jpg`"
+          width="1200" height="840" alt="" loading="lazy" fetchpriority="low" decoding="async"
+        />
+        <video
+          :data-src="`/assets/videos/home-projects/${project.file}.mp4`"
+          width="1200" height="840" muted loop playsinline preload="none" aria-hidden="true"
+          @playing="showVideoFrame" @error="mediaError"
+        ></video>
         <div class="home-project-video__caption">
           <span>{{ project.name }}</span>
           <a :href="project.href" :aria-label="project.label">→</a>

@@ -188,6 +188,7 @@ test('videos load only when visible and pause when scrolled out or hidden', asyn
   await rail.scrollIntoViewIfNeeded()
   const video = page.locator('.home-project-video video').first()
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0)
+  await expect(video).toHaveCSS('opacity', '1')
   await page.evaluate(() => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
     document.dispatchEvent(new Event('visibilitychange'))
@@ -204,7 +205,14 @@ test('reduced motion and disabled JavaScript retain posters and clickable links'
   const context = await browser.newContext({ javaScriptEnabled: false, reducedMotion: 'reduce' })
   const page = await context.newPage()
   await page.goto('/en/')
-  await expect(page.locator('.home-project-video video[poster]')).toHaveCount(3)
+  const posters = page.locator('.home-project-video__poster')
+  await expect(posters).toHaveCount(3)
+  for (const poster of await posters.all()) {
+    await expect(poster).toHaveAttribute('loading', 'lazy')
+    await expect(poster).toHaveAttribute('fetchpriority', 'low')
+  }
+  await posters.first().scrollIntoViewIfNeeded()
+  await expect.poll(() => posters.first().evaluate((poster: HTMLImageElement) => poster.naturalWidth)).toBeGreaterThan(0)
   await expect(page.locator('.home-project-video a')).toHaveCount(3)
   await page.locator('.home-project-video a').first().click()
   await expect(page).toHaveURL(/\/en\/research\/#corn-growth$/)
@@ -341,7 +349,8 @@ test('failed media leaves the poster and link available', async ({ page }) => {
   await page.goto('/')
   const card = page.locator('.home-project-video').first()
   await card.scrollIntoViewIfNeeded()
-  await expect(card.locator('video')).toHaveAttribute('poster', /maize\.jpg$/)
+  await expect(card.locator('.home-project-video__poster')).toHaveAttribute('src', /maize\.jpg$/)
+  await expect(card.locator('video')).toHaveCSS('opacity', '0')
   await expect(card.locator('a')).toHaveAttribute('href', '/research/#corn-growth')
   await expect(card.locator('span')).toHaveText('玉米')
   await card.locator('a').click()
@@ -362,7 +371,8 @@ test('a genuine media request failure returns to the static poster', async ({ pa
   await video.scrollIntoViewIfNeeded()
   await requestStarted
   await expect(video).not.toHaveAttribute('src', /.+/)
-  await expect(video).toHaveAttribute('poster', /maize\.jpg$/)
+  await expect(card.locator('.home-project-video__poster')).toHaveAttribute('src', /maize\.jpg$/)
+  await expect(video).toHaveCSS('opacity', '0')
   await expect(card.locator('a')).toHaveAttribute('href', '/research/#corn-growth')
 })
 
