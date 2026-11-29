@@ -40,6 +40,8 @@
   /* The editorial serif's old-style 5 sits low in the ring. */
   font-family: var(--font-interface); font-size: 1.3rem; line-height: 1;
   font-variant-numeric: lining-nums tabular-nums; color: var(--gold);
+  /* Center the numeral ink within the fixed ring across loaded and fallback fonts. */
+  padding-block-start: 1.5px;
   transition: border-color var(--dur-base), box-shadow var(--dur-base);
 }
 @media (hover: hover) and (pointer: fine) {
