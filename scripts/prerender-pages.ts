@@ -154,5 +154,5 @@ for (const locale of locales) {
   }
 }
 
-if (generated !== 15) throw new Error(`Expected 15 prerendered routes, generated ${generated}`)
+if (generated !== 18) throw new Error(`Expected 18 prerendered routes, generated ${generated}`)
 console.log(`prerender: generated ${generated} localized page routes with ${renderDateIso}`)

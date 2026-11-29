@@ -267,27 +267,33 @@
 .mobile-menu-overlay {
   position: fixed; inset: 0; z-index: var(--z-overlay);
   background: var(--bg);
-  display: flex; align-items: center; justify-content: center;
+  display: grid; grid-template-rows: auto minmax(0, 1fr); justify-items: center;
+  row-gap: var(--space-2);
+  padding-block: max(var(--space-5), env(safe-area-inset-top)) max(var(--space-4), env(safe-area-inset-bottom));
 }
 .mobile-menu-enter-active,
 .mobile-menu-leave-active { transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out); }
 .mobile-menu-enter-from,
 .mobile-menu-leave-to { opacity: 0; transform: translateY(10px); }
 .mobile-menu-close {
-  position: absolute; top: var(--space-5); right: var(--w-pad); z-index: 1;
-  width: 40px; height: 40px; padding: 0; border: 1px solid var(--control-border);
+  justify-self: end;
+  margin-inline-end: max(var(--w-pad), env(safe-area-inset-right));
+  width: 44px; height: 44px; padding: 0; border: 1px solid var(--control-border);
   border-radius: 50%; background: var(--control-bg); color: var(--ink); box-shadow: var(--control-shadow);
   font-family: var(--font-technical); font-size: 1.2rem; line-height: 1;
   transition: color var(--dur-base), border-color var(--dur-base), background-color var(--dur-base), box-shadow var(--dur-base), transform var(--dur-base) var(--ease-apple);
 }
 .mobile-menu-close:hover { border-color: var(--gold); background: var(--control-hover); color: var(--gold); transform: translateY(var(--motion-control-lift)); }
 .mobile-menu {
-  display: flex; flex-direction: column; gap: 0;
-  width: 100%; max-width: 420px; padding: 0 32px;
+  display: flex; flex-direction: column; align-self: center;
+  width: 100%; max-width: 420px; max-height: 100%;
+  padding-inline: max(var(--space-6), env(safe-area-inset-left)) max(var(--space-6), env(safe-area-inset-right));
+  overflow-y: auto; overscroll-behavior-y: contain;
 }
 .mobile-menu a {
+  flex: 0 0 auto;
   display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 16px;
-  padding: var(--space-4) 0; border-bottom: 1px solid var(--line);
+  padding: var(--space-3) 0; border-bottom: 1px solid var(--line);
   color: var(--ink); transform: translateX(-20px);
   animation: menu-item-in var(--dur-base) var(--ease-out) forwards;
   animation-delay: calc(var(--di) * 60ms + 100ms);

@@ -58,8 +58,8 @@ describe('adaptive header source contracts', () => {
 
     expect(theme).toContain('--nav-floating-blur: 20px')
     expect(theme).toContain('--nav-floating-saturate: 125%')
-    expect(theme).toContain('--nav-floating-bg: rgba(250, 251, 249, .78)')
-    expect(theme).toContain('--nav-floating-bg: rgba(14, 22, 27, .74)')
+    expect(theme).toContain('--nav-floating-bg: rgba(250, 251, 249, .72)')
+    expect(theme).toContain('--nav-floating-bg: rgba(14, 22, 27, .68)')
   })
 })
 
