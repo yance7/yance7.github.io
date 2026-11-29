@@ -50,14 +50,21 @@ async function readScoreInkOffset(badge: Locator) {
     bitmap.close()
 
     const { data } = context.getImageData(0, 0, width, height)
-    const foreground = getComputedStyle(element).color.match(/\d+/gu)!.slice(0, 3).map(Number)
+    const style = getComputedStyle(element)
+    const colorChannels = (color: string) => color.match(/\d+/gu)!.slice(0, 3).map(Number)
     const insetX = Math.floor(width * .24)
     const insetY = Math.floor(height * .18)
     const backgroundPixel = 4 * (insetY * width + insetX)
     const background = data.slice(backgroundPixel, backgroundPixel + 3)
-    const colorDelta = foreground.map((value, index) => value - background[index]!)
-    const fullContrast = colorDelta.reduce((sum, value) => sum + value ** 2, 0)
+    const contrastFromFill = (color: string) => colorChannels(color).map((value, index) => value - background[index]!)
+    const inkContrast = contrastFromFill(style.color)
+    const ringContrast = contrastFromFill(style.borderTopColor)
+    const fullContrast = inkContrast.reduce((sum, value) => sum + value ** 2, 0)
     if (!fullContrast) throw new Error('The score ink and ring fill have the same color')
+    const pixelContrast = (x: number, y: number, colorDelta: number[]) => {
+      const pixel = 4 * (y * width + x)
+      return colorDelta.reduce((sum, value, channel) => sum + value * (data[pixel + channel]! - background[channel]!), 0)
+    }
     let left = width
     let right = -1
     let top = height
@@ -65,9 +72,7 @@ async function readScoreInkOffset(badge: Locator) {
     // Sample inside the circle and isolate glyph ink by its contrast with the fill.
     for (let y = insetY; y < height - insetY; y++) {
       for (let x = insetX; x < width - insetX; x++) {
-        const pixel = 4 * (y * width + x)
-        const contrast = colorDelta.reduce((sum, value, channel) => sum + value * (data[pixel + channel]! - background[channel]!), 0)
-        if (contrast < fullContrast * .35) continue
+        if (pixelContrast(x, y, inkContrast) < fullContrast * .35) continue
         left = Math.min(left, x)
         right = Math.max(right, x)
         top = Math.min(top, y)
@@ -75,10 +80,43 @@ async function readScoreInkOffset(badge: Locator) {
       }
     }
     if (right < left) throw new Error('The score ring contains no detectable numeral ink')
-    const scale = width / (element as HTMLElement).offsetWidth
+
+    const scale = bounds.width * viewportScale / (element as HTMLElement).offsetWidth
+    // Zoom and native painting can shift the ring inside the rounded screenshot crop.
+    // Read the stroke on opposite sides of the same image to locate the rendered center.
+    const strokeDepth = Math.ceil(3 * scale)
+    function ringCenter(axis: 'x' | 'y') {
+      const size = axis === 'x' ? width : height
+      const crossSize = axis === 'x' ? height : width
+      const middle = Math.floor(crossSize / 2)
+      const band = Math.floor(crossSize * .12)
+      function strokeStrength(position: number) {
+        let strength = 0
+        for (let cross = middle - band; cross <= middle + band; cross++) {
+          strength += axis === 'x'
+            ? pixelContrast(position, cross, ringContrast)
+            : pixelContrast(cross, position, ringContrast)
+        }
+        return strength
+      }
+      function strokeCenter(start: number, direction: number) {
+        const fill = strokeStrength(start + direction * (strokeDepth + 1))
+        let total = 0
+        let weightedPosition = 0
+        for (let offset = 0; offset < strokeDepth; offset++) {
+          const position = start + direction * offset
+          const strength = Math.max(0, strokeStrength(position) - fill)
+          total += strength
+          weightedPosition += (position + .5) * strength
+        }
+        if (!total) throw new Error(`The score ring stroke is not detectable on the ${axis} axis`)
+        return weightedPosition / total
+      }
+      return (strokeCenter(0, 1) + strokeCenter(size - 1, -1)) / 2
+    }
     return {
-      x: (left + right + 1 - width) / (2 * scale),
-      y: (top + bottom + 1 - height) / (2 * scale)
+      x: ((left + right + 1) / 2 - ringCenter('x')) / scale,
+      y: ((top + bottom + 1) / 2 - ringCenter('y')) / scale
     }
   }, screenshot.toString('base64'))
 }
