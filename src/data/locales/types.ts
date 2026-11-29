@@ -21,7 +21,7 @@ interface HomeCopy {
 export interface SiteLocaleCopy {
   pageMeta: Record<PageKey, PageMeta>
   nav: Record<PageKey, LocalizedNav>
-  worlds: Record<Exclude<PageKey, 'home'>, LocalizedWorld>
+  worlds: Record<Exclude<PageKey, 'home' | 'others'>, LocalizedWorld>
   home: HomeCopy
 }
 

@@ -58,6 +58,16 @@ const registry = {
     priority: '0.7',
     ogImage: 'assets/images/social/og-concerts.png',
     sectionIds: ['concerts-overview', 'concert-archive']
+  },
+  others: {
+    htmlName: 'others',
+    routePath: '/others/',
+    legacyPath: '/others.html',
+    sitemapPath: 'others/',
+    changefreq: 'monthly',
+    priority: '0.6',
+    ogImage: 'assets/images/social/og-others.png',
+    sectionIds: ['wooden-fish']
   }
 } as const
 

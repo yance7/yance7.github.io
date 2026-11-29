@@ -19,6 +19,14 @@ export const zhHKMessages = {
   poster: { loading: '正在載入海報', failed: '海報預覽暫不可用', retry: '重試圖片', original: '查看原圖' },
   empty: { honors: '這一分類暫時沒有記錄。', viewAll: '查看全部', works: '作品正在整理中，歡迎稍後回來看看。', concerts: '暫時還沒有演唱會記錄。', selectedWork: '精選內容正在整理中，可先瀏覽其他檔案。' },
   status: { active: '進行中', published: '已發表', completed: '已完成', deployed: '已部署', 'open-source': '開放原始碼', planned: '計劃中', archived: '已歸檔' },
+  woodenFish: {
+    title: '電子木魚',
+    strike: '敲擊木魚',
+    count: '敲擊次數',
+    mute: '靜音',
+    noScript: '啟用 JavaScript 後可敲擊木魚並計數。',
+    unavailable: '聲音暫不可用，敲擊會繼續計數。'
+  },
   page: {
     home: {
       kicker: '個人檔案 / 北京 · 2026',
@@ -43,6 +51,7 @@ export const zhHKMessages = {
     honors: { kicker: '榮譽', title: '一步一步往上爬', copy: '獎項是座標，不是終點；真正重要的是仍然保持向上的慣性。' },
     research: { kicker: '研究', title: '我不完美的夢，你陪着我想', copy: '從智慧農業到可解釋 AI，把論文中的模型推向瀏覽器裡可以操作的產品。' },
     works: { kicker: '作品', title: '因為我已慢慢懂，努力就能成功', copy: '三個持續建構的小世界，記錄想法如何離開紙面，成為可以使用或繼續成長的成果。' },
-    concerts: { kicker: '演唱會', title: '緣分讓我們相遇亂世以外', copy: '演唱會足跡與海報，記錄那些被燈光和合唱重新定義的夜晚。' }
+    concerts: { kicker: '演唱會', title: '緣分讓我們相遇亂世以外', copy: '演唱會足跡與海報，記錄那些被燈光和合唱重新定義的夜晚。' },
+    others: { kicker: '互動', title: '其他', copy: '敲擊電子木魚，按自己的節奏計數。' }
   }
 } satisfies UiMessages

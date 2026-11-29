@@ -6,7 +6,8 @@ const staticPages = [
   { key: 'academics', path: '/academics/' },
   { key: 'honors', path: '/honors/' },
   { key: 'research', path: '/research/', evidenceHref: 'https://github.com/yance7/FishFreshNetV2' },
-  { key: 'works', path: '/works/', evidenceHref: 'https://fresheye.yance.me' }
+  { key: 'works', path: '/works/', evidenceHref: 'https://fresheye.yance.me' },
+  { key: 'others', path: '/others/' }
 ]
 const locales = [
   { prefix: '', key: 'zh-CN', notice: '核心内容与链接可直接浏览', fontName: 'zh-cn', citationLabel: '查看引用文本' },
@@ -115,16 +116,22 @@ test.describe('static page routes without JavaScript', () => {
       } else {
         const hero = main.locator('.hero-main')
         const heading = hero.getByRole('heading', { level: 1 })
-        const kicker = await hero.locator('.hero-kicker').textContent()
-        const lyric = await heading.textContent()
-        await expect(hero.locator(':scope > .hero-kicker + h1.hero-lyric + .lyric-credit + .hero-copy')).not.toBeEmpty()
-        await expect(heading).toHaveAccessibleName(`${kicker} · ${lyric}`)
+        if (pageKey === 'others') {
+          await expect(hero.locator(':scope > .hero-kicker + h1.hero-heading + .hero-copy')).not.toBeEmpty()
+          await expect(heading).toHaveAccessibleName(locale === 'en' ? 'Others' : '其他')
+          await expect(main.locator('#wooden-fish')).toBeVisible()
+        } else {
+          const kicker = await hero.locator('.hero-kicker').textContent()
+          const lyric = await heading.textContent()
+          await expect(hero.locator(':scope > .hero-kicker + h1.hero-lyric + .lyric-credit + .hero-copy')).not.toBeEmpty()
+          await expect(heading).toHaveAccessibleName(`${kicker} · ${lyric}`)
+        }
         await expect(heading).toHaveCSS('animation-name', 'none')
         await expect(heading).toHaveCSS('opacity', '1')
       }
       await expect(page.locator('.site-footer')).toBeVisible()
       await expect(page.locator('.nav-rail')).toBeVisible()
-      await expect(page.locator('.nav-rail a')).toHaveCount(6)
+      await expect(page.locator('.nav-rail a')).toHaveCount(7)
       await expect(page.locator('.menu-trigger')).toBeHidden()
       await expect(page.locator('.theme-orbit')).toBeHidden()
       await expect(page.locator('.locale-switcher-desktop a')).toHaveCount(3)

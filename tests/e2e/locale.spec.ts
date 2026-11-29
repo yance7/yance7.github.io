@@ -19,7 +19,7 @@ test('Simplified Chinese chrome is single-language and exposes the current local
 
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
   await expect(page.locator('html')).toHaveAttribute('data-locale', 'zh-CN')
-  await expect(page.locator('.nav-rail .nav-label')).toHaveText(['首页', '学业', '荣誉', '研究', '作品', '演唱会'])
+  await expect(page.locator('.nav-rail .nav-label')).toHaveText(['首页', '学业', '荣誉', '研究', '作品', '演唱会', '其他'])
   await expect(page.locator('.nav-en')).toHaveCount(0)
   await expect((await openLocaleNav(page)).locator('a[aria-current="page"]')).toHaveAttribute('hreflang', 'zh-CN')
   await expect(page.locator('.theme-orbit')).toHaveAttribute('aria-label', '切换到暗色主题: 亮色')
@@ -30,7 +30,7 @@ test('Hong Kong Traditional Chinese localizes the core chrome', async ({ page })
 
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-HK')
   await expect(page.locator('html')).toHaveAttribute('data-locale', 'zh-HK')
-  await expect(page.locator('.nav-rail .nav-label')).toHaveText(['首頁', '學業', '榮譽', '研究', '作品', '演唱會'])
+  await expect(page.locator('.nav-rail .nav-label')).toHaveText(['首頁', '學業', '榮譽', '研究', '作品', '演唱會', '其他'])
   await expect(page.locator('.nav-en')).toHaveCount(0)
   await expect((await openLocaleNav(page)).locator('a[aria-current="page"]')).toHaveAttribute('hreflang', 'zh-HK')
   await expect(page.locator('.home-worlds')).toContainText('小世界')
@@ -41,7 +41,7 @@ test('English chrome is localized without Chinese navigation fallbacks', async (
 
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   await expect(page.locator('html')).toHaveAttribute('data-locale', 'en')
-  await expect(page.locator('.nav-rail .nav-label')).toHaveText(['Home', 'Academics', 'Honors', 'Research', 'Works', 'Concerts'])
+  await expect(page.locator('.nav-rail .nav-label')).toHaveText(['Home', 'Academics', 'Honors', 'Research', 'Works', 'Concerts', 'Others'])
   await expect(page.locator('.nav-en')).toHaveCount(0)
   await expect(page.locator('.nav-rail')).not.toContainText('首页')
   await expect((await openLocaleNav(page)).locator('a[aria-current="page"]')).toHaveAttribute('hreflang', 'en')

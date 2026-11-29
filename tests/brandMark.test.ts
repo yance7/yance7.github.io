@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { htmlPageEntries } from '../src/data/pageRegistry'
 
 const root = process.cwd()
 
@@ -92,8 +93,8 @@ describe('brand mark release contracts', () => {
   it('publishes the canonical icon through every document shell and manifest purpose', () => {
     const manifest = readFileSync(resolve(root, 'public/assets/site.webmanifest'), 'utf8')
 
-    for (const page of ['index', 'academics', 'honors', 'research', 'works', 'concerts', '404']) {
-      const html = readFileSync(resolve(root, `html-src/${page}.html`), 'utf8')
+    for (const { htmlName } of htmlPageEntries) {
+      const html = readFileSync(resolve(root, `html-src/${htmlName}.html`), 'utf8')
       expect(html).toContain('/assets/images/brand/favicon-16.png')
       expect(html).toContain('/assets/images/brand/favicon-32.png')
       expect(html).toContain('/assets/images/brand/yance-icon-180.png')

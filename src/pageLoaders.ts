@@ -10,11 +10,12 @@ const pageLoaders = {
   honors: () => import('./pages/HonorsPage.vue'),
   research: () => import('./pages/ResearchPage.vue'),
   works: () => import('./pages/WorksPage.vue'),
-  concerts: () => import('./pages/ConcertsPage.vue')
+  concerts: () => import('./pages/ConcertsPage.vue'),
+  others: () => import('./pages/OthersPage.vue')
 } satisfies Record<PageKey, PageLoader>
 
 const pendingLoads = new Map<PageKey, Promise<PageModule>>()
-const pageChunkPattern = /^(?:Home|Academics|Honors|Research|Works|Concerts)Page-[^/]+\.js$/
+const pageChunkPattern = /^(?:Home|Academics|Honors|Research|Works|Concerts|Others)Page-[^/]+\.js$/
 
 function shouldAvoidWebKitModulePreload() {
   const userAgent = navigator.userAgent

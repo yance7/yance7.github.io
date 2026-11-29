@@ -2,6 +2,7 @@ import { academicsUpdatedAt } from './academics.ts'
 import { concertsUpdatedAt } from './concerts.ts'
 import { honorsUpdatedAt } from './honors.ts'
 import { homeHeroContentUpdatedAt } from './homeHeroSlides.ts'
+import { othersUpdatedAt } from './others.ts'
 import { projects } from './projects.ts'
 import { research } from './research.ts'
 import { getLocalizedPageMeta } from './locales/index.ts'
@@ -63,7 +64,8 @@ export const pageMetadata = derivePageMetadata({
   honors: honorsUpdatedAt,
   research: latestUpdatedAt(research.map(({ updatedAt }) => updatedAt)),
   works: latestUpdatedAt(projects.map(({ updatedAt }) => updatedAt)),
-  concerts: concertsUpdatedAt
+  concerts: concertsUpdatedAt,
+  others: othersUpdatedAt
 }, localizedContentDates, [
   itemUpdatedAt(research, 'fishfreshnet-v2'),
   itemUpdatedAt(projects, 'fresheye')

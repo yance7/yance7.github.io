@@ -7,7 +7,8 @@ export const siteCopy = {
     honors: { kicker: 'Honors', title: 'Step by step, I keep climbing', documentTitle: 'Honors · Yance', contentUpdatedAt: '2026-10-23', copy: 'Awards mark the route; the more useful signal is the habit of continuing upward.', credit: { artist: 'Jay Chou', song: 'Snail', release: 'Fantasy Plus EP' } },
     research: { kicker: 'Research', title: 'You share this imperfect dream with me', documentTitle: 'Research · Yance', copy: 'From smart agriculture to explainable AI, I turn models into tools that people can open and use.', credit: { artist: 'TFBOYS', song: 'unperfect me', release: 'Our Time' } },
     works: { kicker: 'Works', title: 'Little by little, I learned that effort can lead to success', documentTitle: 'Works · Yance', copy: 'Three evolving project worlds showing how ideas leave the page and become products or open learning resources.', credit: { artist: 'Silence Wang', song: 'Little by Little, I Understand', release: 'Little by Little, I Understand' } },
-    concerts: { kicker: 'Concerts', title: 'Fate brought us together beyond this restless world', documentTitle: 'Concerts · Yance', contentUpdatedAt: '2026-10-31', copy: 'Concerts, posters, and the nights when light and a shared chorus changed the scale of the world.', credit: { artist: 'G.E.M.', song: 'Light Years Away', release: 'Light Years Away ("Passengers" Movie Theme Song) – Single (2016)' } }
+    concerts: { kicker: 'Concerts', title: 'Fate brought us together beyond this restless world', documentTitle: 'Concerts · Yance', contentUpdatedAt: '2026-10-31', copy: 'Concerts, posters, and the nights when light and a shared chorus changed the scale of the world.', credit: { artist: 'G.E.M.', song: 'Light Years Away', release: 'Light Years Away ("Passengers" Movie Theme Song) – Single (2016)' } },
+    others: { kicker: 'Interactive', title: 'Others', documentTitle: 'Others · Yance', imageAlt: 'Illustration of a wooden fish on Yance’s Others page', copy: 'Play the wooden fish and count each strike.' }
   },
   nav: {
     home: { label: 'Home', desc: 'Personal archive overview' },
@@ -15,7 +16,8 @@ export const siteCopy = {
     honors: { label: 'Honors', desc: 'Awards and competition record' },
     research: { label: 'Research', desc: 'From papers to products' },
     works: { label: 'Works', desc: 'Evolving projects and open learning resources' },
-    concerts: { label: 'Concerts', desc: 'Live music archive' }
+    concerts: { label: 'Concerts', desc: 'Live music archive' },
+    others: { label: 'Others', desc: 'Wooden fish' }
   },
   worlds: {
     academics: { no: '01', label: 'Academics', icon: '✦', desc: 'Coursework, standardized tests, and AP results—the readable record of sustained work.', accent: 'aqua' },

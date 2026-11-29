@@ -597,7 +597,7 @@ for (const path of ['/zh-hk/', '/en/']) {
   })
 }
 
-for (const route of ['academics', 'honors', 'research', 'works', 'concerts', '404']) {
+for (const route of ['academics', 'honors', 'research', 'works', 'concerts', 'others', '404']) {
   test(`${route} does not inherit home document snap`, async ({ page }) => {
     await page.goto(route === '404' ? '/404.html' : `/${route}/`)
     await expect(page.locator('html')).not.toHaveClass(/home-scroll-snap/)

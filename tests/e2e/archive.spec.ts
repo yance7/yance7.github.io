@@ -3,17 +3,17 @@ import { pageEntries } from '../../src/data/pageRegistry'
 import { waitForHydration } from './helpers/hydration'
 
 const contentRoutes = pageEntries.map(({ routePath }) => routePath)
-const archiveRoutes = pageEntries
-  .filter(({ key }) => key !== 'home')
+const lyricArchiveRoutes = pageEntries
+  .filter(({ key }) => key !== 'home' && key !== 'others')
   .map(({ routePath }) => routePath)
 
-test('archive titles keep balanced Chinese lines at narrow widths', async ({ page }) => {
+test('lyric archive titles keep balanced Chinese lines at narrow widths', async ({ page }) => {
   test.setTimeout(60000)
   await page.emulateMedia({ reducedMotion: 'reduce' })
 
   for (const width of [320, 360, 390, 414]) {
     await page.setViewportSize({ width, height: 844 })
-    for (const route of archiveRoutes) {
+    for (const route of lyricArchiveRoutes) {
       await page.goto(route)
       await page.evaluate(() => document.fonts.ready)
       const lineSizes = await page.locator('.hero-title .lyric-char').evaluateAll((characters) => {

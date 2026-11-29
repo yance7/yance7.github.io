@@ -7,18 +7,21 @@ const pageRoutes = [
   { route: '/research/', page: 'research', locale: 'zh-CN' },
   { route: '/works/', page: 'works', locale: 'zh-CN' },
   { route: '/concerts/', page: 'concerts', locale: 'zh-CN' },
+  { route: '/others/', page: 'others', locale: 'zh-CN' },
   { route: '/zh-hk/', page: 'home', locale: 'zh-HK' },
   { route: '/zh-hk/academics/', page: 'academics', locale: 'zh-HK' },
   { route: '/zh-hk/honors/', page: 'honors', locale: 'zh-HK' },
   { route: '/zh-hk/research/', page: 'research', locale: 'zh-HK' },
   { route: '/zh-hk/works/', page: 'works', locale: 'zh-HK' },
   { route: '/zh-hk/concerts/', page: 'concerts', locale: 'zh-HK' },
+  { route: '/zh-hk/others/', page: 'others', locale: 'zh-HK' },
   { route: '/en/', page: 'home', locale: 'en' },
   { route: '/en/academics/', page: 'academics', locale: 'en' },
   { route: '/en/honors/', page: 'honors', locale: 'en' },
   { route: '/en/research/', page: 'research', locale: 'en' },
   { route: '/en/works/', page: 'works', locale: 'en' },
-  { route: '/en/concerts/', page: 'concerts', locale: 'en' }
+  { route: '/en/concerts/', page: 'concerts', locale: 'en' },
+  { route: '/en/others/', page: 'others', locale: 'en' }
 ] as const
 
 const useProductionPreview = process.env.PLAYWRIGHT_USE_PREVIEW === '1'
@@ -102,6 +105,16 @@ test('locale switching keeps the current page on directory URLs', async ({ page 
   await zhHkLink.click()
   await expect(page).toHaveURL(/\/zh-hk\/research\/$/)
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-HK')
+})
+
+test('locale switching on Others preserves the tool fragment and query', async ({ page }) => {
+  await page.goto('/en/others/?sound=preview#wooden-fish')
+  const zhHkLink = await localeLink(page, 'zh-HK')
+  await expect(zhHkLink).toHaveAttribute('href', '/zh-hk/others/?sound=preview#wooden-fish')
+  await zhHkLink.click()
+  await expect(page).toHaveURL(/\/zh-hk\/others\/\?sound=preview#wooden-fish$/)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'zh-HK')
+  await expect(page.locator('#wooden-fish')).toBeVisible()
 })
 
 test('unknown localized routes show the localized static 404 page', async ({ page }) => {
