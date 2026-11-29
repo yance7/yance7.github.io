@@ -101,6 +101,29 @@ test('keeps the readable footer when the concert entry script fails', async ({ p
   await expect(footer.locator('.foot-mark')).toHaveAttribute('href', '/en/')
 })
 
+test('keeps the concert footer below the first viewport while the archive loads', async ({ page }) => {
+  test.skip(!useProductionPreview, 'The built concert page loads its own page chunk')
+  await page.setViewportSize({ width: 1350, height: 940 })
+  const releaseConcerts = await holdScript(page, '**/assets/vue/ConcertsPage-*.js')
+  try {
+    await page.goto('/concerts/', { waitUntil: 'commit' })
+    await waitForHydration(page)
+    await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'loading')
+    const footer = page.getByRole('contentinfo')
+    await expect(footer).toHaveCount(1)
+    const { top, viewport, scroll } = await footer.evaluate(element => ({
+      top: element.getBoundingClientRect().top,
+      viewport: window.innerHeight,
+      scroll: window.scrollY
+    }))
+    expect(scroll).toBe(0)
+    // WebKit can compute a viewport unit to the nearest 1/64 CSS pixel.
+    expect(Math.round(top)).toBeGreaterThanOrEqual(viewport)
+  } finally {
+    releaseConcerts()
+  }
+})
+
 test('keeps a focused concert footer link through a delayed page load', async ({ page }) => {
   test.skip(!useProductionPreview, 'The built concert page contains the startup footer and separate page chunk')
   const releaseEntry = await holdScript(page, '**/assets/vue/main-*.js')
