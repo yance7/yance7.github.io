@@ -800,8 +800,8 @@ test('quick hash navigation reveals the targeted Works project', async ({ page }
 
   const target = page.locator('#project-ap-microeconomics-notes')
   await expect(target).toHaveClass(/revealed/)
-  await expect.poll(() => target.evaluate((element) => Number.parseFloat(getComputedStyle(element).opacity))).toBe(1)
-  await expect.poll(() => target.evaluate((element) => getComputedStyle(element).transform)).toBe('none')
+  await expect(target).toHaveCSS('opacity', '1')
+  await expect(target).toHaveCSS('transform', 'none')
 })
 
 type TitleRise = {
