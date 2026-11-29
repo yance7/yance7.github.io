@@ -4,12 +4,11 @@ import { waitForHydration } from './helpers/hydration'
 test('home leads with the quiet editorial stage', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('.hero-name, .home-statement')).toHaveCount(0)
-  await expect(page.locator('.home-hero-typewriter')).toHaveText(/你好，我是 Yance\s*欢迎来到我的世界_/)
+  await expect(page.locator('.home-hero-typewriter')).toHaveText(/你好，我是 Yance\s*欢迎来到我的世界/)
   await expect(page.locator('h1.home-hero-title')).not.toContainText('_')
   await expect(page.locator('.archive-entry')).toHaveCount(0)
   await expect(page.locator('.home-archive-index, .home-hero-glow')).toHaveCount(0)
   await expect(page.locator('body')).not.toContainText('OPEN ARCHIVE')
-  await expect(page.locator('.home-hero-actions')).toBeVisible()
 })
 
 test('home keeps the complete semantic title beside the decorative static Hero layer', async ({ page }) => {
@@ -19,7 +18,7 @@ test('home keeps the complete semantic title beside the decorative static Hero l
   await expect(semanticTitle).toHaveText(/你好，我是 Yance\s*欢迎来到我的世界/)
   await expect(semanticTitle).not.toContainText('_')
   await expect(page.locator('.home-hero-typewriter')).toHaveAttribute('aria-hidden', 'true')
-  await expect(page.locator('.home-hero-typewriter')).toContainText('欢迎来到我的世界_')
+  await expect(page.locator('.home-hero-typewriter')).toContainText('欢迎来到我的世界')
   await expect(page.locator('.home-hero-particles')).toHaveAttribute('aria-hidden', 'true')
 })
 
@@ -28,17 +27,17 @@ test('home hero copy stays exact across all supported locales', async ({ page })
     {
       route: '/',
       semantic: '你好，我是 Yance 欢迎来到我的世界',
-      visual: '欢迎来到我的世界_'
+      visual: '欢迎来到我的世界'
     },
     {
       route: '/zh-hk/',
       semantic: '你好，我是 Yance 歡迎來到我的世界',
-      visual: '歡迎來到我的世界_'
+      visual: '歡迎來到我的世界'
     },
     {
       route: '/en/',
       semantic: 'Hi, I’m Yance Welcome to my world',
-      visual: 'Welcome to my world_'
+      visual: 'Welcome to my world'
     }
   ]
 
@@ -61,14 +60,12 @@ test('home keeps the Yance brand mark at both archive anchors', async ({ page })
   await expect(page.locator('.foot-mark')).not.toContainText('Yance.')
 })
 
-test('home renders a focused stage with explicit entry actions', async ({ page }) => {
+test('home renders the greeting, kicker, and particle mark together', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('.home-hero')).toBeVisible()
   await expect(page.locator('.home-hero-inner')).toBeVisible()
   await expect(page.locator('.home-hero-kicker')).toContainText('个人档案 / 北京 · 2026')
   await expect(page.locator('.home-hero-copy')).toBeVisible()
-  await expect(page.locator('.home-hero-actions a[href="#selected-work"]')).toContainText('查看精选作品')
-  await expect(page.locator('.home-hero-actions a[href="#home-worlds"]')).toContainText('浏览五个小世界')
   await expect(page.locator('.home-hero-particles')).toBeVisible()
   await expect(page.locator('#home-worlds')).toHaveCount(1)
   await expect(page.locator('.archive-hero.hero-home')).toHaveCount(0)
@@ -93,7 +90,6 @@ test('home stage keeps its visual hierarchy across desktop and narrow screens', 
     const layout = await page.evaluate(() => {
       const stage = document.querySelector('.home-hero-inner')!.getBoundingClientRect()
       const title = document.querySelector('.home-hero-typewriter')!.getBoundingClientRect()
-      const actions = document.querySelector('.home-hero-actions')!.getBoundingClientRect()
       return {
         documentWidth: document.documentElement.scrollWidth,
         viewportWidth: window.innerWidth,
@@ -102,13 +98,13 @@ test('home stage keeps its visual hierarchy across desktop and narrow screens', 
         stageRight: stage.right,
         titleTop: title.top,
         titleWidth: title.width,
-        actionsBottom: actions.bottom
+        titleBottom: title.bottom
       }
     })
     expect(layout.documentWidth, `home document at ${viewport.width}×${viewport.height}`).toBeLessThanOrEqual(layout.viewportWidth)
     expect(layout.titleWidth).toBeLessThanOrEqual(layout.stageRight - layout.stageLeft)
     expect(layout.titleTop).toBeGreaterThanOrEqual(0)
-    expect(layout.actionsBottom, `home actions at ${viewport.width}×${viewport.height}`).toBeLessThanOrEqual(layout.viewportHeight)
+    expect(layout.titleBottom, `home title at ${viewport.width}×${viewport.height}`).toBeLessThanOrEqual(layout.viewportHeight)
   }
 })
 
@@ -122,15 +118,13 @@ test('home assigns distinct font roles to prose, display and technical metadata'
       body: read('body'),
       display: read('.wordmark'),
       hero: read('.home-hero-typewriter'),
-      technical: read('.home-hero-kicker'),
-      action: read('.home-hero-actions a')
+      technical: read('.home-hero-kicker')
     }
   })
   expect(fonts.body).toContain('Inter')
   expect(fonts.display).toContain('Inter')
   expect(fonts.hero).toContain('Noto Sans SC Variable')
   expect(fonts.technical).toContain('IBM Plex Mono')
-  expect(fonts.action).toContain('Inter')
 
   await page.goto('/research/')
   await expect(page.locator('.tl-body h3').first()).toBeAttached()
@@ -147,19 +141,6 @@ test('home assigns distinct font roles to prose, display and technical metadata'
   expect(researchFonts.title).toContain('Inter Variable')
   expect(researchFonts.tool).toContain('Inter Variable')
   expect(researchFonts.toolMeta).toContain('IBM Plex Mono')
-})
-
-test('home entry actions preserve keyboard navigation and fragment targets', async ({ page }) => {
-  await page.goto('/')
-  const primary = page.locator('.home-hero-actions a[href="#selected-work"]')
-  const secondary = page.locator('.home-hero-actions a[href="#home-worlds"]')
-  await primary.focus()
-  await expect(primary).toBeFocused()
-  await expect(primary).toHaveAttribute('href', '#selected-work')
-  await secondary.focus()
-  await expect(secondary).toBeFocused()
-  await secondary.click()
-  await expect(page).toHaveURL(/\/#home-worlds$/)
 })
 
 test('home uses the shared page surface in both themes', async ({ page }) => {
@@ -231,19 +212,8 @@ test('home keeps pointer sheen on featured work but not on the five world cards'
   expect(worldSheen.every((value) => value === false)).toBe(true)
 })
 
-test('home entry actions route to selected work and the five worlds', async ({ page }) => {
-  await page.goto('/')
-  const primary = page.locator('.home-hero-actions a[href="#selected-work"]')
-  const secondary = page.locator('.home-hero-actions a[href="#home-worlds"]')
-  await expect(primary).toContainText('查看精选作品')
-  await expect(secondary).toContainText('浏览五个小世界')
-
-  await secondary.focus()
-  await page.keyboard.press('Enter')
-  await expect.poll(() => new URL(page.url()).hash).toBe('#home-worlds')
-})
-
 test('home quiet stage stays usable across themes, widths, and reduced motion', async ({ page }) => {
+  const greeting = page.locator('.home-hero-typewriter')
   for (const width of [1440, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/')
@@ -252,20 +222,17 @@ test('home quiet stage stays usable across themes, widths, and reduced motion', 
       viewportWidth: window.innerWidth
     }))
     expect(layout.documentWidth, `index document at ${width}px`).toBeLessThanOrEqual(layout.viewportWidth)
-    await expect(page.locator('.home-hero-actions')).toBeVisible()
+    await expect(greeting).toBeVisible()
     await expect(page.locator('.home-archive-index, .home-hero-glow')).toHaveCount(0)
   }
 
   await page.goto('/')
-  const themeToggle = page.locator('.theme-toggle, .theme-orbit').first()
-  if (await themeToggle.count()) {
-    await themeToggle.click()
-  }
-  await expect(page.locator('.home-hero-actions')).toBeVisible()
+  await page.getByRole('button', { name: /^切换到[亮暗]色主题/u }).click()
+  await expect(greeting).toBeVisible()
 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
-  await expect(page.locator('.home-hero-actions')).toBeVisible()
+  await expect(greeting).toBeVisible()
   const revealTransforms = await page.locator('.reveal').evaluateAll((elements) =>
     elements.map((element) => getComputedStyle(element).transform)
   )
