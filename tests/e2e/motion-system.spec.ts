@@ -79,13 +79,22 @@ for (const surface of [
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`/en/${surface.route}/`)
     await waitForHydration(page)
+    await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'ready')
+    await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/)
     const card = page.locator(surface.card).first()
     const target = card.locator(surface.hover).first()
     const sheen = surface.route === 'concerts' ? card.locator('.concert-poster') : card
     const outside = { x: 12, y: 200 }
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    if (surface.route === 'concerts') {
+      await expect(page.locator('.concert-archive-rail')).toHaveAttribute('data-rail-ready', 'true')
+    }
+    // Keep Playwright's own scrolling from moving the surface under a stationary pointer.
+    await page.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto' })
     await card.evaluate(element => scrollTo({ top: scrollY + element.getBoundingClientRect().top - 170, behavior: 'instant' }))
     await expect(card).toHaveClass(/\brevealed\b/)
+    await expect(card).toHaveCSS('transform', 'none')
+    await expect(target).toBeInViewport({ ratio: .99 })
     if (surface.route === 'concerts') await expect(sheen).toHaveAttribute('data-poster-state', 'ready')
     await page.mouse.move(outside.x, outside.y)
     expect(await card.evaluate((element, point) => {
