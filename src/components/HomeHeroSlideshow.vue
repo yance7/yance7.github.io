@@ -76,8 +76,18 @@ function keepDotInView() {
   if (!dot) return
   const frame = strip.getBoundingClientRect()
   const bounds = dot.getBoundingClientRect()
-  const distance = Math.min(0, bounds.left - frame.left) || Math.max(0, bounds.right - frame.right)
+  const { paddingLeft, paddingRight } = getComputedStyle(strip)
+  const distance = Math.min(0, bounds.left - frame.left - parseFloat(paddingLeft))
+    || Math.max(0, bounds.right - frame.right + parseFloat(paddingRight))
   if (distance) strip.scrollBy({ left: distance, behavior: 'instant' })
+}
+
+function keepFocusedDotInView(event: FocusEvent) {
+  const dot = event.target
+  if (!(dot instanceof HTMLButtonElement) || !dot.matches(':focus-visible')) return
+  void nextTick(() => {
+    if (dot === document.activeElement) keepDotInView()
+  })
 }
 
 function restoreCurrentDot(event: FocusEvent) {
@@ -292,7 +302,13 @@ onBeforeUnmount(() => {
     :aria-roledescription="messages.roleDescription"
     :aria-label="messages.groupLabel"
   >
-    <div ref="dotStrip" class="home-hero-slideshow__panel" data-home-hero-control @focusout="restoreCurrentDot">
+    <div
+      ref="dotStrip"
+      class="home-hero-slideshow__panel"
+      data-home-hero-control
+      @focusin="keepFocusedDotInView"
+      @focusout="restoreCurrentDot"
+    >
       <div class="home-hero-slideshow__dots">
         <button
           v-for="(slide, index) in homeHeroSlides"

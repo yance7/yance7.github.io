@@ -22,6 +22,7 @@ const locales = [
 const viewports = [
   { width: 1440, height: 844 },
   { width: 1024, height: 844 },
+  { width: 834, height: 1194 },
   { width: 768, height: 844 },
   { width: 390, height: 844 },
   { width: 320, height: 844 },
@@ -43,24 +44,32 @@ for (const locale of locales) for (const viewport of [{ width: 1440, height: 900
     await expect(frame.locator('.home-hero-slideshow__image--current')).toBeVisible()
 
     const layout = await page.evaluate(() => {
-      const frame = document.querySelector('.home-hero-visual')!.getBoundingClientRect()
+      const frame = document.querySelector('.home-hero-particles')!.getBoundingClientRect()
       const dots = document.querySelector('.home-hero-slideshow__dots')!.getBoundingClientRect()
+      const cards = Array.from(document.querySelectorAll('.home-project-video'), card => card.getBoundingClientRect())
       return {
         scrollY: window.scrollY,
         frameTop: frame.top,
         frameBottom: frame.bottom,
         dotsTop: dots.top,
         dotsBottom: dots.bottom,
-        centerOffset: Math.abs((frame.left + frame.right - dots.left - dots.right) / 2)
+        centerOffset: Math.abs((frame.left + frame.right - dots.left - dots.right) / 2),
+        cardSpacing: cards[0]!.top - frame.bottom,
+        cardGaps: cards.slice(1).map((card, index) => card.left - cards[index]!.right)
       }
     })
 
     expect(layout.scrollY).toBe(0)
     expect(layout.frameTop).toBeGreaterThanOrEqual(0)
     expect(layout.frameBottom, 'full photo frame is above the fold').toBeLessThanOrEqual(viewport.height)
-    expect(layout.dotsTop).toBeGreaterThanOrEqual(layout.frameBottom)
-    expect(layout.dotsBottom, 'full carousel dot row is above the fold').toBeLessThanOrEqual(viewport.height)
-    expect(layout.centerOffset).toBeLessThanOrEqual(2)
+    expect(layout.dotsTop).toBeGreaterThanOrEqual(layout.frameTop)
+    expect(layout.frameBottom - layout.dotsBottom).toBeGreaterThanOrEqual(6)
+    expect(layout.frameBottom - layout.dotsBottom).toBeLessThanOrEqual(8)
+    expect(layout.centerOffset).toBeLessThanOrEqual(1)
+    expect(layout.cardGaps).toHaveLength(2)
+    for (const horizontalGap of layout.cardGaps) {
+      expect(Math.abs(layout.cardSpacing - horizontalGap)).toBeLessThanOrEqual(1)
+    }
     await expect(particles).toBeInViewport({ ratio: 1 })
   })
 }
@@ -75,10 +84,52 @@ test.describe('wide touch-capable home viewport', () => {
     await expect(page.locator('.home-hero-typewriter')).toHaveAttribute('data-font-state', /^(ready|fallback)$/u)
     expect(await page.evaluate(() => matchMedia('(any-pointer: coarse)').matches)).toBe(true)
     const dots = page.locator('.home-hero-slideshow__dots')
-    await expect(dots.getByRole('button').first()).toHaveCSS('height', '44px')
+    const button = dots.getByRole('button').first()
+    await expect(button).toHaveCSS('height', '44px')
+    await expect(button).toHaveCSS('width', '44px')
     await expect(dots).toBeInViewport({ ratio: 1 })
+    const inset = await dots.evaluate(element => element.closest('.home-hero-visual')!.getBoundingClientRect().bottom
+      - element.getBoundingClientRect().bottom)
+    expect(inset).toBeGreaterThanOrEqual(6)
+    expect(inset).toBeLessThanOrEqual(8)
     expect(await page.evaluate(() => scrollY)).toBe(0)
   })
+})
+
+test.describe('static homepage media layout', () => {
+  test.use({ javaScriptEnabled: false })
+
+  for (const locale of locales) {
+    test(`${locale.route} keeps one card gap and working video links without scripts`, async ({ page, isMobile }) => {
+      const viewport = isMobile ? { width: 390, height: 844 } : { width: 1440, height: 900 }
+      await page.setViewportSize(viewport)
+      await page.goto(locale.route)
+      const hero = page.locator('.home-hero-media')
+      const image = hero.locator('.home-hero-slideshow__image--current')
+      await expect(image).toBeVisible()
+      await expect.poll(() => image.evaluate(photo => (photo as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+      await expect(hero.locator('.home-hero-slideshow__controls')).toBeHidden()
+
+      const cards = hero.locator('.home-project-video')
+      await expect(cards).toHaveCount(3)
+      const destinations = await cards.getByRole('link').evaluateAll(links => links.map(link => (link as HTMLAnchorElement).href))
+      expect(destinations).toHaveLength(3)
+      expect(destinations.map(destination => {
+        const url = new URL(destination)
+        return url.pathname + url.hash
+      })).toEqual([
+        locale.route + 'research/#corn-growth',
+        locale.route + 'research/#fishfreshnet-v1',
+        locale.route + 'works/#project-fresheye'
+      ])
+      const gaps = await hero.evaluate(media => {
+        const frame = media.querySelector('.home-hero-particles')!.getBoundingClientRect()
+        const cards = Array.from(media.querySelectorAll('.home-project-video'), card => card.getBoundingClientRect())
+        return cards.slice(1).map((card, index) => Math.abs(cards[0]!.top - frame.bottom - (card.left - cards[index]!.right)))
+      })
+      for (const delta of gaps) expect(delta).toBeLessThanOrEqual(1)
+    })
+  }
 })
 
 test('home hero text is readable before the entry bundle loads', async ({ page }) => {

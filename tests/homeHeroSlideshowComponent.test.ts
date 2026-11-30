@@ -49,7 +49,9 @@ describe('home hero slideshow component contract', () => {
   it('defines fixed particle and scrim layers with reduced-motion and forced-color behavior', () => {
     expect(styles).toMatch(/\.home-hero-slideshow__scrim\s*\{[^}]*position:\s*absolute/s)
     expect(styles).toMatch(/\.home-hero-visual\s*>\s*\.home-hero-particles\s*\{[^}]*--hero-particle:\s*#f4f0e8/s)
-    expect(styles).toMatch(/\.home-hero-slideshow__controls\s*\{[^}]*top:\s*100%[^}]*justify-content:\s*center/s)
+    expect(styles).toMatch(/\.home-hero-slideshow__controls\s*\{[^}]*inset-block-end:[^}]*justify-content:\s*center[^}]*pointer-events:\s*none/s)
+    expect(styles).toMatch(/\.home-projects\s*\{\s*margin-top:\s*var\(--media-gap\)/)
+    expect(styles).not.toContain('--home-hero-dots-band')
     expect(styles).toMatch(/prefers-reduced-motion:\s*reduce/)
     expect(styles).toMatch(/forced-colors:\s*active/)
   })
