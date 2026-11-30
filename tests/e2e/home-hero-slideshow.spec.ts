@@ -697,7 +697,16 @@ test('manual selection cancels the old timer, uses direction by target order wit
   await expect(page.locator('.home-hero')).toHaveAttribute('data-intro-state', /static|complete/)
 })
 
-test('reserves stable dot row height from first paint so mounting controls does not shift the video strip', async ({ page }) => {
+test('keeps the same photo-to-video gap while the inset carousel controls mount', async ({ page }) => {
+  const measureCards = () => page.locator('.home-hero-media').evaluate(media => {
+    const frame = media.querySelector('.home-hero-particles')!.getBoundingClientRect()
+    const cards = Array.from(media.querySelectorAll('.home-project-video'), card => card.getBoundingClientRect())
+    return {
+      gap: cards[0]!.top - frame.bottom,
+      horizontalGap: cards[1]!.left - cards[0]!.right,
+      cardPositions: cards.map(card => card.top + window.scrollY)
+    }
+  })
   let releaseEntry!: () => void
   let notifyEntryRequested!: () => void
   const entryGate = new Promise<void>((resolve) => { releaseEntry = resolve })
@@ -713,31 +722,19 @@ test('reserves stable dot row height from first paint so mounting controls does 
     await page.goto('/', { waitUntil: 'commit' })
     await entryRequested
     await page.evaluate(() => document.fonts.ready)
-    const before = await page.evaluate(() => {
-      const visual = document.querySelector('.home-hero-visual')!.getBoundingClientRect()
-      const projects = document.querySelector('.home-projects')!.getBoundingClientRect()
-      return { gap: projects.top - visual.bottom, projectsTop: projects.top + window.scrollY }
-    })
-    expect(before.gap).toBeGreaterThanOrEqual(30)
+    const before = await measureCards()
+    await expect(page.locator('.home-hero-slideshow__controls')).toBeHidden()
+    expect(Math.abs(before.gap - before.horizontalGap)).toBeLessThanOrEqual(1)
 
     releaseEntry()
     await expect(page.locator('body')).toHaveAttribute('data-hydrated', 'true')
     await expect(page.locator('.home-hero-slideshow__controls')).toBeVisible()
-    const after = await page.evaluate(() => {
-      const visual = document.querySelector('.home-hero-visual')!.getBoundingClientRect()
-      const controls = document.querySelector('.home-hero-slideshow__controls')!.getBoundingClientRect()
-      const projects = document.querySelector('.home-projects')!.getBoundingClientRect()
-      return {
-        gap: projects.top - visual.bottom,
-        projectsTop: projects.top + window.scrollY,
-        controlsTopDelta: controls.top - visual.bottom,
-        controlsBottomDelta: projects.top - controls.bottom
-      }
-    })
+    const after = await measureCards()
+    expect(Math.abs(after.gap - after.horizontalGap)).toBeLessThanOrEqual(1)
     expect(Math.abs(after.gap - before.gap)).toBeLessThanOrEqual(1)
-    expect(Math.abs(after.projectsTop - before.projectsTop)).toBeLessThanOrEqual(2)
-    expect(Math.abs(after.controlsTopDelta)).toBeLessThanOrEqual(1)
-    expect(Math.abs(after.controlsBottomDelta)).toBeLessThanOrEqual(1)
+    after.cardPositions.forEach((top, index) => {
+      expect(Math.abs(top - before.cardPositions[index]!)).toBeLessThanOrEqual(1)
+    })
   } finally {
     releaseEntry()
   }
@@ -1047,14 +1044,14 @@ test('keeps the current photo and announces a manual failure, then retries on th
   await expect(group.locator('[aria-live="polite"]')).toContainText('合影')
 })
 
-test('places centered photo dots below the photo frame and above the video strip across viewports without page overflow', async ({ page }) => {
+test('places centered photo dots inside the frame with one video card gap and no page overflow', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 })
   const { group } = await openPausedHome(page)
-  for (const width of [320, 390, 1440]) {
+  for (const width of [320, 390, 834, 1440]) {
     await page.setViewportSize({ width, height: 844 })
     const layout = await page.evaluate(() => {
       const stage = document.querySelector('.home-hero-particles')!.getBoundingClientRect()
-      const projects = document.querySelector('.home-projects')!.getBoundingClientRect()
+      const cards = Array.from(document.querySelectorAll('.home-project-video'), card => card.getBoundingClientRect())
       const controls = document.querySelector('.home-hero-slideshow__panel')!.getBoundingClientRect()
       const dots = [...document.querySelectorAll<HTMLElement>('.home-hero-slideshow__dot-button')]
       const dotBounds = dots.map((dot) => dot.getBoundingClientRect())
@@ -1064,26 +1061,34 @@ test('places centered photo dots below the photo frame and above the video strip
         coarse: matchMedia('(any-pointer: coarse)').matches || matchMedia('(pointer: coarse)').matches,
         viewport: window.innerWidth,
         document: document.documentElement.scrollWidth,
-        stage: { left: stage.left, right: stage.right, bottom: stage.bottom, centerX: (stage.left + stage.right) / 2 },
-        projects: { top: projects.top },
+        stage: { left: stage.left, right: stage.right, top: stage.top, bottom: stage.bottom, centerX: (stage.left + stage.right) / 2 },
+        gaps: cards.slice(1).map((card, index) => Math.abs(cards[0]!.top - stage.bottom - (card.left - cards[index]!.right))),
+        buttonInset: stage.bottom - Math.max(...dotBounds.map(dot => dot.bottom)),
         controls: { left: controls.left, right: controls.right, top: controls.top, bottom: controls.bottom, centerX: (controls.left + controls.right) / 2 },
         rowCounts: rowTops.map((top) => dotBounds.filter((bounds) => Math.round(bounds.top * 10) / 10 === top).length),
         minButton: Math.min(...dotBounds.map((bounds) => Math.min(bounds.width, bounds.height))),
         inactiveDotHeight: Math.min(...visualDots.map((bounds) => bounds.height)),
         activeDotWidth: Math.max(...visualDots.map((bounds) => bounds.width)),
-        touchAction: getComputedStyle(document.querySelector('.home-hero-particles')!).touchAction
+        touchAction: getComputedStyle(document.querySelector('.home-hero-particles')!).touchAction,
+        clearFrameHit: Boolean(document.elementFromPoint(
+          (stage.left + controls.left) / 2,
+          (controls.top + controls.bottom) / 2
+        )?.closest('.home-hero-particles'))
       }
     })
     expect(layout.document).toBeLessThanOrEqual(layout.viewport)
     expect(layout.controls.left).toBeGreaterThanOrEqual(layout.stage.left)
     expect(layout.controls.right).toBeLessThanOrEqual(layout.stage.right)
-    expect(layout.controls.top).toBeGreaterThanOrEqual(layout.stage.bottom - 1)
-    expect(layout.controls.bottom).toBeLessThanOrEqual(layout.projects.top + 1)
-    expect(Math.abs(layout.controls.centerX - layout.stage.centerX)).toBeLessThanOrEqual(2)
+    expect(layout.controls.top).toBeGreaterThanOrEqual(layout.stage.top)
+    expect(layout.buttonInset).toBeGreaterThanOrEqual(6)
+    expect(layout.buttonInset).toBeLessThanOrEqual(8)
+    expect(Math.abs(layout.controls.centerX - layout.stage.centerX)).toBeLessThanOrEqual(1)
+    for (const gapDelta of layout.gaps) expect(gapDelta).toBeLessThanOrEqual(1)
     expect(layout.minButton).toBeGreaterThanOrEqual(layout.coarse ? 44 : 24)
     expect(layout.inactiveDotHeight).toBeLessThanOrEqual(5.5)
     expect(layout.activeDotWidth).toBeLessThanOrEqual(15)
     expect(layout.touchAction).toContain('pan-y')
+    if (width === 1440) expect(layout.clearFrameHit).toBe(true)
     expect(layout.rowCounts).toEqual(!layout.coarse && width <= 760 ? [7, 6] : [13])
     await expect(group.locator('.home-hero-slideshow__dot-button')).toHaveCount(13)
     await expect(group.locator('.home-hero-slideshow__play-button')).toHaveCount(0)
@@ -1104,13 +1109,14 @@ test('coarse carousel dots allow horizontal touch scrolling without selecting an
   await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/u)
   const start = await strip.evaluate(element => {
     const bounds = element.getBoundingClientRect()
-    return { x: Math.round(bounds.left + bounds.width * .83), y: Math.round((bounds.top + bounds.bottom) / 2) }
+    return { x: Math.round(bounds.left + bounds.width * .9), y: Math.round((bounds.top + bounds.bottom) / 2) }
   })
   const initialY = await page.evaluate(() => scrollY)
   const client = await context.newCDPSession(page)
   try {
     await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] })
-    for (let step = 1; step <= 12; step++) {
+    // Leave enough travel for the finger to pass the touch slop and expose the padded last button.
+    for (let step = 1; step <= 13; step++) {
       await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start.x - step * 22, y: start.y }] })
       await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())))
     }
@@ -1141,6 +1147,39 @@ test('selects the final photo by touch after scrolling the coarse carousel dots'
   await last.tap()
   await expect(last).toHaveAttribute('aria-current', 'true')
   expect(await page.evaluate(() => scrollY)).toBe(initialY)
+})
+
+test('keeps coarse carousel buttons fully visible while tabbing in both directions', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'The native touch projects verify the scrollable control row')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/en/')
+  await waitForHydration(page)
+  const carouselButtons = page.getByRole('group', { name: 'Homepage photo carousel' }).getByRole('button')
+  await expect(carouselButtons).toHaveCount(13)
+  const dots = await carouselButtons.all()
+  await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/u)
+  const initialY = await page.evaluate(() => scrollY)
+  await dots[0]!.focus()
+
+  for (const [press, buttons] of [
+    ['Tab', dots.slice(1)], ['Shift+Tab', dots.slice(0, -1).reverse()]
+  ] as const) {
+    for (const button of buttons) {
+      await page.keyboard.press(press)
+      await expect(button).toBeFocused()
+      await expect(button).toHaveCSS('outline-style', 'solid')
+      await expect(button).toBeInViewport({ ratio: 1 })
+      await expect.poll(() => button.evaluate(element => {
+        const panel = element.closest('.home-hero-slideshow__panel')!.getBoundingClientRect()
+        const bounds = element.getBoundingClientRect()
+        return Math.min(bounds.left - panel.left, panel.right - bounds.right)
+      })).toBeGreaterThanOrEqual(9)
+    }
+  }
+
+  expect(await page.evaluate(() => scrollY)).toBe(initialY)
+  await expect(dots[0]!).toHaveAttribute('aria-current', 'true')
 })
 
 test('keeps focused coarse carousel dots visible and aligns the current item when keyboard focus leaves', async ({ page, isMobile }) => {
