@@ -290,6 +290,12 @@ test('pressing a concert control preserves the full button hit area @concert-inp
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   const rail = await gotoConcerts(page, '/en/concerts/')
   await rail.next.scrollIntoViewIfNeeded()
+  await rail.next.evaluate(button => button.focus({ preventScroll: true }))
+  await expect(rail.next.locator('span')).toHaveCSS('outline-style', 'solid')
+  expect(await rail.next.evaluate(button => {
+    const box = button.getBoundingClientRect()
+    return document.elementFromPoint(box.left + 1, box.top + 1) === button
+  })).toBe(true)
   await rail.next.hover({ position: { x: 1, y: 1 } })
   const original = await rail.next.evaluate(button => button.getBoundingClientRect().toJSON())
   await page.mouse.down()

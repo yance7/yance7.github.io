@@ -50,6 +50,7 @@
 
 :is(.concert-rail-controls button, .poster-retry):not(:disabled):active { transform: none; }
 :is(.concert-rail-controls button, .poster-retry):where(:not(:disabled)):active > span { color: var(--gold-text); transform: translateY(1px) scale(var(--motion-press-scale)); }
+:is(.concert-rail-controls button, .poster-retry):focus-visible { border-radius: 0; outline: none; box-shadow: none; }
 :is(.concert-rail-controls button, .poster-retry):focus-visible > span,
 .concert-current:focus-visible { outline: 2px solid var(--focus); box-shadow: var(--focus-ring); }
 .concert-rail-controls button:disabled { cursor: not-allowed; opacity: .42; }

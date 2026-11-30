@@ -26,7 +26,7 @@ function currentThumbnail(page: Page) {
   return page.locator('.concert-rail-card[data-centered="true"] .concert-poster')
 }
 
-async function preparePosterRetry(page: Page) {
+async function preparePosterRetry(page: Page, path = firstConcert) {
   const thumbnails: string[] = []
   const originals: string[] = []
   let allowRetry = false
@@ -38,7 +38,7 @@ async function preparePosterRetry(page: Page) {
     if (allowRetry) await route.continue()
     else await route.fulfill({ status: 503, headers: { 'cache-control': 'no-store' } })
   })
-  await page.goto(firstConcert)
+  await page.goto(path)
   const poster = currentThumbnail(page)
   const caption = page.locator('.concert-current')
   const retry = caption.getByRole('button', { name: 'Retry image', exact: true })
@@ -204,12 +204,16 @@ for (const activation of ['mouse', 'Enter', 'Space', 'touch'] as const) {
 
 test('poster retry rehomes keyboard focus when horizontal wheel input changes the selection @poster-retry', async ({ page }, testInfo) => {
   test.skip(testInfo.project.use.hasTouch === true, 'Horizontal wheel is covered on desktop')
-  const { caption, retry } = await preparePosterRetry(page)
-  const initial = await caption.getAttribute('data-current-concert-id')
-  await retry.focus()
-  await page.locator('.concert-archive-rail').hover()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { caption, retry } = await preparePosterRetry(page, '/en/concerts/')
+  await expect(caption).toHaveAttribute('data-current-concert-id', 'fforever-2026-10-06')
+  const stage = page.locator('.concert-archive-rail')
+  await stage.scrollIntoViewIfNeeded()
+  await retry.evaluate(button => button.focus({ preventScroll: true }))
+  await expect(retry).toBeFocused()
+  await stage.hover()
   await page.mouse.wheel(210, 0)
-  await expect(caption).not.toHaveAttribute('data-current-concert-id', initial!)
+  await expect(caption).toHaveAttribute('data-current-concert-id', 'zhou-shen-2026-09-27')
   await expect(caption).toBeFocused()
   await expect(retry).toHaveCount(0)
 })
