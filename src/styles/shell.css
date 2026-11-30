@@ -377,8 +377,8 @@ html:not([data-js='true']) .startup-shell { display: none; }
 .shell-fallback .shell-fallback-credit i { color: var(--gold); font-style: normal; opacity: .75; }
 .shell-fallback .shell-fallback-credit cite { color: var(--gold); font-style: normal; }
 .shell-fallback-list { display: grid; gap: 12px; margin: 24px 0 0; padding: 0; list-style: none; }
-.shell-fallback-list li { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid var(--line-faint); font-family: var(--font-interface); }
-.shell-fallback-list time { color: var(--gold); font-family: var(--font-technical); font-size: var(--text-xs); }
+.shell-fallback-list li { display: grid; gap: 4px; padding: 12px 0; scroll-margin-top: var(--anchor-offset); border-top: 1px solid var(--line-faint); font-family: var(--font-interface); }
+.shell-fallback-list time { color: var(--gold-text); font-family: var(--font-technical); font-size: var(--text-xs); }
 .shell-fallback-list strong { color: var(--ink); font-weight: 600; }
 .shell-fallback-list span { color: var(--muted); font-size: var(--text-sm); }
 .shell-fallback nav { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; }
@@ -467,16 +467,20 @@ html[data-theme='dark'] .orbit-knob { transform: translateX(24px); background: v
 .lyric-char { display: inline-block; }
 /* A fragment can open below this title while the entrance is still waiting. */
 html[data-vue-enhanced='true'] .archive-hero .hero-title.reveal:not(.revealed) {
-  opacity: 1;
   transform: none;
 }
 @media (prefers-reduced-motion: no-preference) {
   /* Keep the same animation before and after takeover of prerendered headings. */
-  html[data-js='true']:not([data-initial-hash]) .archive-hero .hero-title:not(.reveal:not(.revealed)) {
+  html[data-js='true']:not([data-initial-hash]) .archive-hero:not(.archive-hero--error) .hero-title:not(.reveal:not(.revealed)) {
     animation: hero-title-rise .7s var(--ease-out) both;
   }
+  html[data-js='true']:not([data-initial-hash]) .archive-hero:not(.archive-hero--error) :is(.hero-kicker, .lyric-credit, .hero-copy) {
+    animation: hero-detail-rise .36s var(--ease-out) both;
+  }
+  html[data-js='true']:not([data-initial-hash]) .archive-hero:not(.archive-hero--error) :is(.lyric-credit, .hero-copy) { animation-delay: 50ms; }
 }
 @keyframes hero-title-rise { from { transform: translateY(12px); } to { transform: none; } }
+@keyframes hero-detail-rise { from { transform: translateY(5px); } to { transform: none; } }
 .hero-copy {
   max-width: 64ch; margin: 0; color: var(--muted);
   font-family: var(--font-prose);

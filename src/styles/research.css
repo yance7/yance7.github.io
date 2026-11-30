@@ -474,6 +474,7 @@
   .tl-rail { left: 92px; }
   .tl-item { grid-template-columns: 92px 32px 1fr; }
   .tl-item::after { left: 124px; }
+  .tl-date { max-inline-size: 100%; white-space: normal; overflow-wrap: anywhere; }
   .method-grid { grid-template-columns: 1fr; }
   .method-disclosure .method-grid { grid-template-columns: 1fr; }
   .toolchain-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }

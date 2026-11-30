@@ -2,8 +2,9 @@
 import { computed } from 'vue'
 import SiteFooter from '../components/SiteFooter.vue'
 import SiteHeader from '../components/SiteHeader.vue'
+import ConcertArchiveFallback from '../components/ConcertArchiveFallback.vue'
 import { buildLocalizedPageHref, useLocale } from '../i18n'
-import { getLocalizedConcertState, getLocalizedPageMeta } from '../data/locales'
+import { getLocalizedPageMeta } from '../data/locales'
 import type { PageKey } from '../data/pageRegistry'
 import { quoteSongTitle } from '../utils/typography'
 
@@ -11,9 +12,6 @@ const props = defineProps<{ page?: PageKey }>()
 const { locale, messages } = useLocale()
 const isConcerts = computed(() => props.page === 'concerts')
 const concertsMeta = computed(() => getLocalizedPageMeta(locale.value, 'concerts'))
-const concerts = computed(() => isConcerts.value
-  ? getLocalizedConcertState(locale.value).archive
-  : [])
 const homeHref = computed(() => buildLocalizedPageHref('home', locale.value))
 const researchHref = computed(() => buildLocalizedPageHref('research', locale.value))
 </script>
@@ -37,13 +35,7 @@ const researchHref = computed(() => buildLocalizedPageHref('research', locale.va
           <cite><i aria-hidden="true">/</i> {{ concertsMeta.credit.release }}</cite>
         </p>
         <p>{{ concertsMeta.copy }}</p>
-        <ul class="shell-fallback-list">
-          <li v-for="concert in concerts" :key="concert.id">
-            <time :datetime="concert.date">{{ concert.date }}</time>
-            <strong>{{ concert.artist }} — {{ concert.tour }}</strong>
-            <span>{{ concert.venue }}</span>
-          </li>
-        </ul>
+        <ConcertArchiveFallback />
       </template>
       <template v-else>
         <p class="shell-fallback-kicker">{{ messages.error404.kicker }}</p>

@@ -125,7 +125,7 @@ describe('reveal observer lifecycle', () => {
   it('stagger delays only entrance properties, leaving interaction feedback immediate', () => {
     const element = mount('default', 800)
     expect(element.style.transitionDelay.split(',').map(value => value.trim())).toEqual([
-      '180ms', '180ms', '0ms', '0ms', '0ms', '0ms'
+      '180ms', '0ms', '0ms', '0ms', '0ms'
     ])
   })
 

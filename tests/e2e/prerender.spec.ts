@@ -185,6 +185,17 @@ test.describe('static page routes without JavaScript', () => {
   }
 
   for (const { prefix, key } of locales) {
+    test(`${key} concert date fragments reach the static archive @concert-fallback`, async ({ page }) => {
+      const id = 'concert-dengziqi-2024-08-25'
+      const route = `${prefix}/concerts/#${id}`
+      await page.goto(route)
+
+      const target = page.locator(`[id="${id}"]`)
+      await expect(target).toHaveCount(1)
+      await expect(page.locator(`main[data-noscript-fallback="concerts"] #${id}`)).toBeInViewport()
+      await expect(page).toHaveURL(route)
+    })
+
     test(`${key} honors filters are disabled without JavaScript`, async ({ page }) => {
       const path = prefix ? `${prefix}/honors/` : '/honors/'
       await page.goto(path)

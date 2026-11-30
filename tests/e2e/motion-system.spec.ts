@@ -506,7 +506,7 @@ test('New interaction polish does not introduce motion under reduced motion', as
   expect(['0s', '0.01ms', '1e-05s']).toContain(pseudoTransition)
 })
 
-test('reveal content uses the shared fade-up tokens with a bounded stagger', async ({ page }) => {
+test('reveal content remains fully readable before and during its entrance @reading-motion', async ({ page }) => {
   await page.goto('/works/')
   await waitForHydration(page)
   await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'ready')
@@ -515,13 +515,11 @@ test('reveal content uses the shared fade-up tokens with a bounded stagger', asy
   const secondProject = page.locator('#project-ap-microeconomics-notes')
   await expect(secondProject).toHaveClass(/reveal/)
   await expect(secondProject).not.toHaveClass(/revealed/)
-  // Hydration moves the SSR-visible card back to its hidden reveal state; wait for
-  // the fade to finish (opacity string is exactly "0") and for the sub-pixel matrix
-  // to settle before sampling the authored tokens.
+  // Wait for the prepared transform before reading the entrance style.
   await expect.poll(() => secondProject.evaluate((element) => {
     const style = getComputedStyle(element)
     const offset = new DOMMatrixReadOnly(style.transform).m42
-    return Math.abs(offset - 16) < 0.5 && style.opacity === '0'
+    return Math.abs(offset - 16) < 0.5
   })).toBe(true)
 
   const initialMotion = await secondProject.evaluate((element) => {
@@ -537,22 +535,58 @@ test('reveal content uses the shared fade-up tokens with a bounded stagger', asy
       distance: getComputedStyle(document.documentElement).getPropertyValue('--reveal-distance').trim(),
       offsetY: new DOMMatrixReadOnly(style.transform).m42,
       opacity: Number(style.opacity),
-      fadeDuration: durations[properties.indexOf('opacity')],
       durationMs
     }
   })
   expect(initialMotion.distance).toBe('16px')
   // WebKit can report the computed matrix a few thousandths off the authored px.
   expect(initialMotion.offsetY).toBeCloseTo(16, 0)
-  expect(initialMotion.opacity).toBe(0)
-  expect(initialMotion.fadeDuration).toBe('0.5s')
+  expect(initialMotion.opacity).toBe(1)
   expect(initialMotion.durationMs).toBe(500)
 
-  await secondProject.evaluate((element) => {
+  const frames = await secondProject.evaluate(element => new Promise<Array<{ opacity: string; offset: number }>>((resolve, reject) => {
+    // Inspect the actual CSS transition before the first paint. Headless WebKit
+    // can defer compositor frames while other browser workers are painting.
+    const observer = new MutationObserver(() => {
+      if (!element.classList.contains('revealed')) return
+      observer.disconnect()
+      const animations = element.getAnimations()
+      if (animations.some(({ effect }) => effect instanceof KeyframeEffect
+        && effect.getKeyframes().some(frame => frame.opacity !== undefined && Number(frame.opacity) !== 1))) {
+        reject(new Error('Reading content must keep its opacity throughout the entrance'))
+        return
+      }
+      const transition = animations.find(animation => (
+        'transitionProperty' in animation && animation.transitionProperty === 'transform'
+      ))
+      const timing = transition?.effect?.getComputedTiming()
+      if (!transition || !timing || typeof timing.duration !== 'number') {
+        reject(new Error('Expected a transform transition on the real viewport reveal'))
+        return
+      }
+
+      const { delay = 0, duration } = timing
+      transition.pause()
+      const sample = () => {
+        const style = getComputedStyle(element)
+        return { opacity: style.opacity, offset: new DOMMatrixReadOnly(style.transform).m42 }
+      }
+      const frames = [0, .25, .5, .75].map(progress => {
+        transition.currentTime = delay + duration * progress
+        return sample()
+      })
+      transition.finish()
+      frames.push(sample())
+      resolve(frames)
+    })
+    observer.observe(element, { attributes: true, attributeFilter: ['class'] })
     element.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' })
-  })
+  }))
   await expect(secondProject).toHaveClass(/revealed/)
-  await expect.poll(() => secondProject.evaluate((element) => getComputedStyle(element).transform)).toBe('none')
+  expect(frames.map(frame => frame.opacity)).toEqual(['1', '1', '1', '1', '1'])
+  expect(frames[0]?.offset).toBeCloseTo(16, 0)
+  expect(frames.slice(1, -1).every(frame => frame.offset > 0 && frame.offset < 16)).toBe(true)
+  expect(frames.at(-1)?.offset).toBeCloseTo(0, 2)
 
   await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }))
   await expect.poll(() => secondProject.evaluate((element) => element.classList.contains('revealed'))).toBe(true)
@@ -704,7 +738,7 @@ test('card hover composes with a running reveal without replacing its offset', a
   await expect(card).toHaveCSS('transform', 'none')
 })
 
-test('AP rows and method groups enter without an animated parent displacement', async ({ page }) => {
+test('AP rows and method groups remain readable without an animated parent displacement @reading-motion', async ({ page }) => {
   for (const [route, panel, child] of [
     ['/academics/', '.ap-panel', '.ap-row'],
     ['/research/', '.toolchain-panel', '.toolchain-group']
@@ -714,11 +748,11 @@ test('AP rows and method groups enter without an animated parent displacement', 
     await expect(page.locator(child!).first()).toHaveClass(/reveal/)
     const motion = await page.locator(child!).last().evaluate(element => {
       const style = getComputedStyle(element)
-      return { properties: style.transitionProperty.split(',').map(value => value.trim()), durations: style.transitionDuration.split(',').map(value => value.trim()) }
+      const properties = style.transitionProperty.split(',').map(value => value.trim())
+      const durations = style.transitionDuration.split(',').map(value => value.trim())
+      return { opacity: style.opacity, duration: durations[properties.indexOf('transform')] }
     })
-    for (const property of ['opacity', 'transform']) {
-      expect(motion.durations[motion.properties.indexOf(property)]).toBe('0.5s')
-    }
+    expect(motion).toEqual({ opacity: '1', duration: '0.5s' })
   }
 })
 
@@ -958,6 +992,90 @@ test('hash arrival keeps the archive lyric heading readable', async ({ page }) =
   await expect(target).toHaveClass(/revealed/)
   await expect.poll(() => target.evaluate((element) => Number.parseFloat(getComputedStyle(element).opacity))).toBe(1)
   await expect.poll(() => target.evaluate((element) => getComputedStyle(element).transform)).toBe('none')
+})
+
+type ArchiveDetailMotionSample = { opacity: string; distance: number; name: string }
+type ArchiveDetailMotionWindow = Window & { archiveDetailMotion?: ArchiveDetailMotionSample[] }
+
+test('archive labels, credits and introduction stay readable during their entrance @reading-motion', async ({ page }) => {
+  await page.addInitScript(() => {
+    const samples: ArchiveDetailMotionSample[] = []
+    Object.assign(window, { archiveDetailMotion: samples })
+    document.addEventListener('animationstart', event => {
+      if (event.animationName !== 'hero-detail-rise' || !(event.target instanceof HTMLElement)) return
+      const element = event.target
+      const record = () => {
+        const style = getComputedStyle(element)
+        const distance = style.transform === 'none' ? 0 : new DOMMatrixReadOnly(style.transform).m42
+        samples.push({ opacity: style.opacity, distance, name: element.className })
+      }
+      record()
+      requestAnimationFrame(record)
+      element.addEventListener('animationend', record, { once: true })
+    })
+  })
+  await page.goto('/en/research/')
+  await waitForHydration(page)
+  const readings = () => page.evaluate(() => (window as ArchiveDetailMotionWindow).archiveDetailMotion ?? [])
+  await expect.poll(async () => new Set((await readings()).map(sample => sample.name)).size).toBe(3)
+  const samples = await readings()
+  expect(samples.every(item => item.opacity === '1' && item.distance >= 0 && item.distance <= 5)).toBe(true)
+})
+
+test('not-found page reason and return links are visible without an entrance @reading-motion', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/en/404.html')
+  await waitForHydration(page)
+  await expect(page.locator('.archive-hero--error .hero-title')).toHaveCSS('animation-name', 'none')
+  const reason = page.locator('.page-404 .hero-copy')
+  await expect(reason).toHaveCSS('opacity', '1')
+  await expect(reason).toBeInViewport()
+  await expect(page.getByText(await reason.textContent() ?? '', { exact: true })).toHaveCount(1)
+  const links = page.locator('.error-actions').getByRole('link')
+  for (const link of await links.all()) await expect(link).toBeInViewport()
+  await links.first().focus()
+  await expect(links.first()).toBeFocused()
+})
+
+test('the concert archive remains readable at its fragment when enhancement fails @reading-motion', async ({ page }) => {
+  const id = 'dengziqi-2024-08-25'
+  const route = '/en/concerts/#concert-' + id
+  await page.route(/\/assets\/vue\/ConcertsPage-[^/]+\.js$/u, request => request.abort('failed'))
+  await page.goto(route)
+  await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'error')
+  await expect(page.locator('.page-load-error')).toBeVisible()
+  const fallback = page.getByRole('list', { name: 'CONCERT ARCHIVE' })
+  await expect(fallback.getByRole('listitem')).toHaveCount(16)
+  await expect(fallback.locator('#concert-' + id)).toBeInViewport()
+  await expect(fallback.locator('#concert-' + id)).toContainText('I AM GLORIA')
+  await expect(page).toHaveURL(route)
+})
+
+test('a concert fragment stays in view after the skeleton is replaced by a load error @concert-fallback', async ({ page }) => {
+  const id = 'concert-fforever-2026-10-06'
+  const route = `/en/concerts/#${id}`
+  await page.setViewportSize({ width: 844, height: 390 })
+  let releaseChunk!: () => void
+  const chunkGate = new Promise<void>(resolve => { releaseChunk = resolve })
+  await page.route(/\/assets\/vue\/ConcertsPage-[^/]+\.js$/u, async request => {
+    await chunkGate
+    await request.abort('failed')
+  })
+
+  try {
+    await page.goto(route, { waitUntil: 'commit' })
+    await expect(page.locator('.page-content-skeleton')).toBeVisible()
+    await page.addStyleTag({ content: 'html { overflow-anchor: none; }' })
+  } finally {
+    releaseChunk()
+  }
+
+  await expect(page.getByRole('alert').filter({ hasText: 'PAGE LOAD ERROR' })).toBeVisible()
+  await expect(page.locator('.page-content-skeleton')).toHaveCount(0)
+  const target = page.getByRole('list', { name: 'CONCERT ARCHIVE' }).locator(`#${id}`)
+  await expect(target).toContainText('City of Stars')
+  await expect(target).toBeInViewport({ ratio: .95 })
+  await expect(page).toHaveURL(route)
 })
 
 async function skipToMainByKeyboard(page: Page, browserName: string) {

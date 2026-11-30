@@ -6,13 +6,11 @@ import { useLocale } from '../i18n'
 
 const props = withDefaults(defineProps<{
   page: string
-  error?: boolean
   kicker?: string
   heading?: string
   copy?: string
   credit?: HeroCredit | null
 }>(), {
-  error: false,
   kicker: '',
   heading: '',
   copy: '',
@@ -25,7 +23,7 @@ const accessibleTitle = computed(() => `${props.kicker} · ${props.heading}`)
 </script>
 
 <template>
-  <section class="archive-hero" :class="{ 'archive-hero--error': error }">
+  <section class="archive-hero">
     <div class="hero-main">
       <p class="hero-kicker">{{ kicker }}</p>
       <h1

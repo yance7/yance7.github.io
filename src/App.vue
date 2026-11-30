@@ -12,6 +12,7 @@ import { getPageLoader } from './pageLoaders'
 
 import SiteHeader from './components/SiteHeader.vue'
 import ArchiveHero from './components/ArchiveHero.vue'
+import ConcertArchiveFallback from './components/ConcertArchiveFallback.vue'
 import HomeHero from './components/HomeHero.vue'
 import SiteFooter from './components/SiteFooter.vue'
 import ScrollProgress from './components/ScrollProgress.vue'
@@ -52,6 +53,7 @@ let homeContentPaintFrame: number | undefined
 let hashScrollAttempts = 0
 let pendingHashTarget: HTMLElement | undefined
 let visibleConcertFooterLink: Element | undefined
+let concertFooterFocus: { link: HTMLAnchorElement; visibleBounds?: { top: number; bottom: number } } | undefined
 const hashScrollMaxAttempts = 120
 const HOME_CONTENT_FALLBACK_MS = 2_000
 
@@ -343,12 +345,35 @@ onBeforeUnmount(() => {
   homePhotoFallbackCleanup = null
   window.removeEventListener('hashchange', handleHashChange)
   if (hashScrollFrame !== undefined) window.cancelAnimationFrame(hashScrollFrame)
+  clearConcertFooterFocus()
 })
 watch(pageLoadState, async (state) => {
   if (state !== 'ready') return
   await nextTick()
   scrollToHashTarget()
 }, { immediate: true })
+
+function recordConcertFooterPosition() {
+  if (!concertFooterFocus || document.activeElement !== concertFooterFocus.link) return
+  const { top, bottom } = concertFooterFocus.link.getBoundingClientRect()
+  if (isInInitialViewport({ top, bottom }, window.innerHeight)) {
+    concertFooterFocus.visibleBounds = { top: top + window.scrollY, bottom: bottom + window.scrollY }
+  }
+}
+
+function trackConcertFooterFocus(event: FocusEvent) {
+  if (page !== 'concerts' || pageLoadState.value !== 'loading' || !(event.target instanceof HTMLAnchorElement)) return
+  concertFooterFocus = { link: event.target }
+  window.addEventListener('scroll', recordConcertFooterPosition, { passive: true })
+  // Native focus scrolling and the focus reveal both settle in this turn.
+  queueMicrotask(recordConcertFooterPosition)
+}
+
+function clearConcertFooterFocus() {
+  if (!concertFooterFocus) return
+  concertFooterFocus = undefined
+  window.removeEventListener('scroll', recordConcertFooterPosition)
+}
 
 async function loadPage() {
   if (!pageLoader) throw new Error('Page loader is unavailable')
@@ -359,7 +384,14 @@ async function loadPage() {
     const component = await loadPageWithDeadline(pageLoader, { signal: pageLoadController.signal })
     if (page === 'concerts' && !disposed) {
       const focusedLink = document.activeElement?.closest('.site-footer a')
-      if (focusedLink && isInInitialViewport(focusedLink.getBoundingClientRect(), window.innerHeight)) {
+      const priorBounds = concertFooterFocus?.link === focusedLink ? concertFooterFocus?.visibleBounds : undefined
+      // Compare at the current scroll offset so late reflow does not look like
+      // scrolling away, even while the browser is finishing the focus scroll.
+      const previousPositionInView = priorBounds && isInInitialViewport({
+        top: priorBounds.top - window.scrollY,
+        bottom: priorBounds.bottom - window.scrollY
+      }, window.innerHeight)
+      if (focusedLink && (previousPositionInView || isInInitialViewport(focusedLink.getBoundingClientRect(), window.innerHeight))) {
         visibleConcertFooterLink = focusedLink
       }
     }
@@ -374,14 +406,24 @@ async function loadPage() {
     return PageLoadError
   } finally {
     clearTimeout(skeletonTimer)
+    clearConcertFooterFocus()
     if (!disposed) showPageSkeleton.value = false
   }
 }
 
 async function handlePageResolved() {
-  if (disposed || pageLoadState.value !== 'loading') return
+  if (disposed) return
   await nextTick()
-  if (disposed || pageLoadState.value !== 'loading') return
+  if (disposed) return
+  if (pageLoadState.value === 'error') {
+    if (page === 'concerts') {
+      // The error panel and fallback archive now share their final layout.
+      const id = decodeHashTarget(window.location.hash)
+      if (id?.startsWith('concert-')) document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'instant' })
+    }
+    return
+  }
+  if (pageLoadState.value !== 'loading') return
   scrollToHashTarget()
   pageLoadState.value = 'ready'
   const focusedLink = visibleConcertFooterLink
@@ -397,11 +439,6 @@ async function handlePageResolved() {
 useHomeScrollSnap(isHome, computed(() => pageLoadState.value === 'ready'))
 const isError = !page
 const meta = computed(() => getLocalizedPageMeta(locale.value, page ?? 'home'))
-
-const kicker = computed(() => (isError ? messages.value.error404.kicker : meta.value.kicker))
-const heroTitle = computed(() => (isError ? messages.value.error404.title : meta.value.title))
-const heroCopy = computed(() => (isError ? messages.value.error404.copy : meta.value.copy))
-const heroCredit = computed(() => (isError ? null : meta.value.credit ?? null))
 
 const currentPage = props.initialPage ?? (pageLoader ? defineAsyncComponent(loadPage) : NotFoundPage)
 </script>
@@ -425,13 +462,12 @@ const currentPage = props.initialPage ?? (pageLoader ? defineAsyncComponent(load
       />
 
       <ArchiveHero
-        v-else
+        v-else-if="!isError"
         :page="page ?? '404'"
-        :error="isError"
-        :kicker="kicker"
-        :heading="heroTitle"
-        :copy="heroCopy"
-        :credit="heroCredit"
+        :kicker="meta.kicker"
+        :heading="meta.title"
+        :copy="meta.copy"
+        :credit="meta.credit"
       />
 
       <component v-if="initialPage" :is="initialPage" />
@@ -440,8 +476,15 @@ const currentPage = props.initialPage ?? (pageLoader ? defineAsyncComponent(load
         <component :is="currentPage" />
         <template #fallback><PageContentSkeleton v-if="showPageSkeleton" /></template>
       </Suspense>
+      <section v-if="page === 'concerts' && pageLoadState === 'error'" class="content">
+        <ConcertArchiveFallback fragment-targets />
+      </section>
     </main>
 
-    <SiteFooter v-if="page === 'concerts' || pageLoadState !== 'loading'" />
+    <SiteFooter
+      v-if="page === 'concerts' || pageLoadState !== 'loading'"
+      @focusin="trackConcertFooterFocus"
+      @focusout="clearConcertFooterFocus"
+    />
   </div>
 </template>

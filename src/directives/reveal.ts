@@ -21,6 +21,10 @@ function resolveOptions(value: RevealValue | undefined) {
   }
 }
 
+function setEntranceDelay(element: HTMLElement, delay: number) {
+  element.style.transitionDelay = delay > 0 ? `${delay}ms, 0ms, 0ms, 0ms, 0ms` : ''
+}
+
 function disconnectIfIdle() {
   for (const [profile, observer] of observers) {
     if ([...observedElements.values()].includes(profile)) continue
@@ -32,7 +36,7 @@ function disconnectIfIdle() {
     bottomResizeObserver?.disconnect()
     bottomResizeObserver = null
   }
-  // Focus/hash can arrive during a reveal's delay or fade after unobserve.
+  // Focus or a fragment can arrive during the entrance after observation ends.
   // Keep navigation and preference listeners for this mounted page instance.
   if (mountedElements.size || !listening) return
   window.removeEventListener('hashchange', handleHashChange)
@@ -193,7 +197,7 @@ const reveal: Directive<HTMLElement, RevealValue> = {
       startListeners()
       element.dataset.revealPreparing = 'true'
       element.classList.add('reveal')
-      element.style.transitionDelay = delay > 0 ? `${delay}ms, ${delay}ms, 0ms, 0ms, 0ms, 0ms` : ''
+      setEntranceDelay(element, delay)
       element.getBoundingClientRect()
       delete element.dataset.revealPreparing
       handleScroll()
@@ -214,7 +218,7 @@ const reveal: Directive<HTMLElement, RevealValue> = {
       revealElement(element, true)
       return
     }
-    element.style.transitionDelay = delay > 0 ? `${delay}ms, ${delay}ms, 0ms, 0ms, 0ms, 0ms` : ''
+    setEntranceDelay(element, delay)
   },
   unmounted(element) {
     mountedElements.delete(element)
