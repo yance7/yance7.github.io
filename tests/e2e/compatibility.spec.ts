@@ -183,16 +183,18 @@ test('mobile menu typography follows the light-theme semantic text tokens', asyn
 test('concert rail buttons follow shared control colors in both themes', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('yance-theme', 'light'))
   await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/concerts/')
   const next = page.locator('.concert-rail-controls button[data-rail-direction="next"]')
-  const matchesTheme = () => next.evaluate(button => {
+  await expect(next).toBeEnabled()
+  const matchesTheme = () => next.locator('span').evaluate(surface => {
     const probe = document.createElement('span')
     probe.style.backgroundColor = 'var(--control-bg)'
     probe.style.borderColor = 'var(--control-border)'
     probe.style.color = 'var(--ink)'
     document.body.append(probe)
     const expected = getComputedStyle(probe)
-    const actual = getComputedStyle(button)
+    const actual = getComputedStyle(surface)
     const matches = actual.backgroundColor === expected.backgroundColor
       && actual.borderColor === expected.borderColor
       && actual.color === expected.color
