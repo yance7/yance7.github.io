@@ -1,8 +1,11 @@
 .wooden-fish-card {
   display: grid;
-  grid-template: '. .' 1fr 'strike title' auto 'strike controls' auto 'strike notice' auto '. .' 1fr / minmax(0, 1.1fr) minmax(0, 1fr);
-  gap: var(--space-3) clamp(var(--space-5), 5vw, var(--space-8));
-  width: min(100%, 49rem);
+  grid-template: 'title' 'strike' 'controls' 'notice' / minmax(0, 1fr);
+  justify-items: center;
+  gap: var(--space-4);
+  width: min(100%, 42rem);
+  margin-inline: auto;
+  text-align: center;
   padding: clamp(var(--space-4), 4vw, var(--space-7));
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
@@ -41,8 +44,9 @@
   justify-items: center;
   align-content: center;
   gap: var(--space-3);
-  align-self: center;
+  width: min(100%, 22rem);
   padding: var(--space-4) var(--space-3);
+  padding-block-start: calc(var(--space-4) + clamp(30px, 4vw, 39px));
   border-radius: var(--radius-card);
 }
 
@@ -54,13 +58,14 @@
   grid-area: controls;
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   align-items: end;
   gap: var(--space-3) var(--space-5);
 }
 
 .wooden-fish-count {
   display: grid;
-  min-width: 5ch;
+  min-width: 6ch;
   gap: var(--space-1);
   font-family: var(--font-interface);
   font-size: var(--text-xs);
@@ -101,19 +106,64 @@
 .wooden-fish-art {
   position: relative;
   display: block;
-  width: min(100%, 14rem);
+  width: min(100%, 15rem);
   aspect-ratio: 1.62;
   isolation: isolate;
   pointer-events: none;
-  transition: transform var(--dur-fast) var(--ease-out);
 }
 
-.wooden-fish-art::before {
+.wooden-fish-shadow,
+.wooden-fish-motion,
+.wooden-fish-mallet {
+  position: absolute;
+  pointer-events: none;
+}
+
+.wooden-fish-shadow {
+  inset: 81% 2% 0;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgb(40 24 20 / .36), transparent 70%);
+  transform-origin: center top;
+}
+
+.wooden-fish-motion {
+  inset: 0;
+  transform-origin: 50% 80%;
+}
+
+.wooden-fish-mallet {
+  --wooden-fish-mallet-rest: translateY(-46%) rotate(-8deg);
+  inset: 0 auto auto 57%;
+  z-index: 2;
+  width: 41%;
+  height: 21%;
+  transform: var(--wooden-fish-mallet-rest);
+  transform-origin: 16% 57%;
+}
+
+.wooden-fish-mallet::before,
+.wooden-fish-mallet::after {
   content: '';
   position: absolute;
-  inset: 81% 0 0;
-  border-radius: 50%;
-  background: radial-gradient(ellipse, rgb(40 24 20 / .26), transparent 70%);
+  border: 1px solid #5d3726;
+  box-shadow: inset 0 2px 3px rgb(255 223 175 / .55), 0 1px 2px rgb(56 25 17 / .26);
+}
+
+.wooden-fish-mallet::before {
+  inset: 45% 5% 27% 16%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #e6ad72, #ac6742 66%, #7f472f);
+  transform-origin: left center;
+  transform: rotate(-29deg);
+}
+
+.wooden-fish-mallet::after {
+  inset: 9% 67% 5% 0;
+  border-radius: 48% 44% 45% 47% / 53% 47% 52% 46%;
+  background:
+    repeating-radial-gradient(ellipse at 27% -30%, transparent 0 4px, rgb(80 40 27 / .14) 5px, transparent 6px 9px),
+    linear-gradient(155deg, #f3ca91, #b77349 58%, #7d4731);
+  transform: rotate(-29deg);
 }
 
 .wooden-fish-body,
@@ -126,7 +176,7 @@
 }
 
 .wooden-fish-body {
-  inset: 13% 16% 13% 4%;
+  inset: 13% 10%;
   z-index: 1;
   border-radius: 47% 58% 39% 40% / 58% 57% 42% 42%;
   background:
@@ -163,19 +213,16 @@
 .wooden-fish-strike:focus-visible { border-radius: var(--radius-card); box-shadow: var(--focus-ring); }
 .wooden-fish-mute:focus-visible { border-radius: var(--radius-pill); box-shadow: var(--focus-ring); }
 .wooden-fish-strike:is(:active, [data-struck='true']):not(:disabled) { border-color: var(--aqua-text); background: var(--control-pressed); }
-.wooden-fish-strike:is(:active, [data-struck='true']):not(:disabled) .wooden-fish-art { transform: scale(var(--motion-press-scale)); }
 
 @media (hover: hover) and (pointer: fine) {
   :where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) :is(.wooden-fish-strike, .wooden-fish-mute):not(:disabled):hover { border-color: var(--aqua-text); }
 }
 
 @media (max-width: 640px) {
-  .wooden-fish-card { grid-template: 'title' 'strike' 'controls' 'notice' / minmax(0, 1fr); gap: var(--space-4); }
-  .wooden-fish-art { width: min(100%, 12rem); }
+  .wooden-fish-art { width: min(100%, 12.5rem); }
 }
 
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
-  .wooden-fish-strike, .wooden-fish-mute, .wooden-fish-art { transition: none; }
-  .wooden-fish-mute:not(:disabled):active,
-  .wooden-fish-strike:is(:active, [data-struck='true']):not(:disabled) .wooden-fish-art { transform: none; }
+  .wooden-fish-strike, .wooden-fish-mute { transition: none; }
+  .wooden-fish-mute:not(:disabled):active { transform: none; }
 }
