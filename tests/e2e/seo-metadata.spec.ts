@@ -18,6 +18,28 @@ const expectedHomeImageAlt: Record<Locale, string> = {
   en: 'Yance personal archive home card — researcher, builder, and music listener; online, 2026.'
 }
 
+function notFoundMetadata(locale: Locale) {
+  const { ogLocale, pathPrefix } = localeRegistry[locale]
+  const title = '404 · Yance'
+  const description = uiMessages[locale].error404.copy
+  const image = `${SITE_ORIGIN}/assets/images/social/og-home.png`
+  const alt = expectedHomeImageAlt[locale]
+  return [
+    ['name', 'description', description],
+    ['property', 'og:title', title],
+    ['property', 'og:description', description],
+    ['property', 'og:locale', ogLocale],
+    ['property', 'og:url', `${SITE_ORIGIN}${pathPrefix}/404.html`],
+    ['property', 'og:image', image],
+    ['property', 'og:image:alt', alt],
+    ['name', 'twitter:card', 'summary_large_image'],
+    ['name', 'twitter:title', title],
+    ['name', 'twitter:description', description],
+    ['name', 'twitter:image', image],
+    ['name', 'twitter:image:alt', alt]
+  ] as const
+}
+
 for (const locale of locales) {
   for (const entry of pageEntries) {
     test(`${locale} ${entry.key} route renders complete localized SEO metadata`, async ({ page }) => {
@@ -74,30 +96,12 @@ for (const locale of locales) {
     const response = await request.get(path, { maxRedirects: 0 })
     expect(response.status()).toBe(200)
     const html = (await response.text()).split('</head>')[0]!
-    const title = '404 · Yance'
-    const description = uiMessages[locale].error404.copy
-    const image = `${SITE_ORIGIN}/assets/images/social/og-home.png`
-    const alt = expectedHomeImageAlt[locale]
-
     expect(html).toContain(`<html lang="${definition.htmlLang}"`)
-    expect(html).toContain(`<title>${title}</title>`)
+    expect(html).toContain('<title>404 · Yance</title>')
     expect(html).toContain('<meta name="robots" content="noindex">')
     expect(html).not.toContain('rel="canonical"')
     expect(html).not.toContain('hreflang=')
-    for (const [attribute, key, value] of [
-      ['name', 'description', description],
-      ['property', 'og:title', title],
-      ['property', 'og:description', description],
-      ['property', 'og:locale', definition.ogLocale],
-      ['property', 'og:url', SITE_ORIGIN + path],
-      ['property', 'og:image', image],
-      ['property', 'og:image:alt', alt],
-      ['name', 'twitter:card', 'summary_large_image'],
-      ['name', 'twitter:title', title],
-      ['name', 'twitter:description', description],
-      ['name', 'twitter:image', image],
-      ['name', 'twitter:image:alt', alt]
-    ]) {
+    for (const [attribute, key, value] of notFoundMetadata(locale)) {
       expect(html, key).toContain(`<meta ${attribute}="${key}" content="${value}">`)
     }
   })
@@ -116,6 +120,79 @@ for (const locale of locales) {
     })
   }
 }
+
+test.describe('GitHub Pages 404 response', () => {
+  test.skip(process.env.PLAYWRIGHT_USE_PREVIEW !== '1', 'Requires the built root 404 document')
+
+  test.beforeEach(async ({ request, page }) => {
+    const root404 = await request.get('/404.html', { maxRedirects: 0 })
+    expect(root404.status()).toBe(200)
+    // GitHub Pages uses the root document for misses below every locale prefix.
+    await page.route(/\/does-not-exist\/$/, route => route.fulfill({ response: root404, status: 404 }))
+  })
+
+  for (const locale of locales) {
+    test(`${locale} enhances the missing URL with localized content and metadata`, async ({ page }) => {
+      const { htmlLang, pathPrefix } = localeRegistry[locale]
+      const href = `${pathPrefix}/does-not-exist/`
+      const response = await page.goto(href)
+      expect(response?.status()).toBe(404)
+      expect(response?.request().redirectedFrom()).toBeNull()
+
+      await expect(page.locator('html')).toHaveAttribute('data-vue-enhanced', 'true')
+      await expect(page).toHaveURL(href)
+      await expect(page.locator('html')).toHaveAttribute('lang', htmlLang)
+      await expect(page.locator('body')).toHaveAttribute('data-page', '404')
+      await expect(page).toHaveTitle('404 · Yance')
+
+      const error = uiMessages[locale].error404
+      const main = page.getByRole('main')
+      await expect(main.getByRole('heading', { level: 1, name: error.title })).toBeVisible()
+      await expect(main.locator('.hero-copy')).toHaveText(error.copy)
+      await expect(main.getByRole('link', { name: error.home, exact: true }))
+        .toHaveAttribute('href', buildLocalizedPageHref('home', locale))
+
+      await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
+      await expect(page.locator('link[rel="canonical"], link[rel="alternate"]')).toHaveCount(0)
+      for (const [attribute, key, value] of notFoundMetadata(locale)) {
+        await expect(page.locator(`meta[${attribute}="${key}"]`)).toHaveAttribute('content', value)
+      }
+      await expect(page.locator('body')).toHaveAttribute('data-locale', locale)
+    })
+  }
+
+  test.describe('with JavaScript disabled', () => {
+    test.use({ javaScriptEnabled: false })
+
+    const homeLabels = { 'zh-CN': '首页 · 简体中文', 'zh-HK': '首頁 · 繁體中文', en: 'Home · English' }
+    for (const locale of locales) {
+      test(`${locale} missing URL offers all three home destinations`, async ({ page }) => {
+        const href = `${localeRegistry[locale].pathPrefix}/does-not-exist/`
+        const response = await page.goto(href)
+        expect(response?.status()).toBe(404)
+        expect(response?.request().redirectedFrom()).toBeNull()
+
+        await expect(page).toHaveURL(href)
+        await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+        await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
+        await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute('content', 'zh_CN')
+        const main = page.getByRole('main')
+        await expect(main.getByRole('heading', { level: 1, name: uiMessages['zh-CN'].error404.title })).toBeVisible()
+        for (const target of locales) {
+          const { htmlLang } = localeRegistry[target]
+          const link = main.getByRole('link', { name: homeLabels[target], exact: true })
+          await expect(link).toBeVisible()
+          await expect(link).toHaveAttribute('href', buildLocalizedPageHref('home', target))
+          await expect(link).toHaveAttribute('lang', htmlLang)
+          await expect(link).toHaveAttribute('hreflang', htmlLang)
+          await expect(link).not.toHaveAttribute('aria-current', 'page')
+        }
+        await main.getByRole('link', { name: homeLabels[locale], exact: true }).click()
+        await expect(page).toHaveURL(buildLocalizedPageHref('home', locale))
+      })
+    }
+  })
+})
 
 for (const locale of locales) {
   test(`${locale} home share image alt describes the card, not the decorative title`, async ({ page }) => {

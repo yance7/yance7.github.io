@@ -501,6 +501,7 @@ html[data-vue-enhanced='true'] .reveal:not(.revealed) {
   text-underline-offset: 3px;
 }
 .noscript-fallback-locales a[aria-current='page'] { color: var(--ink); text-decoration: none; }
+.noscript-fallback[data-noscript-fallback='404'] .noscript-fallback-nav a { color: var(--gold-text); }
 .noscript-concert-list {
   display: grid;
   gap: 1px;
