@@ -87,6 +87,36 @@ async function expectResearchReady(page: Page, path: string, width: number, heig
 }
 
 for (const route of routes) {
+  test(`research tablet date ranges fit their timeline column: ${route.name} @research-dates`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expectResearchReady(page, route.path, 641, 1194)
+    await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/)
+    await page.evaluate(() => document.fonts.ready.then(() => undefined))
+    const dates = page.locator('.timeline-track .tl-date')
+    await expect(dates.first()).toBeVisible()
+
+    for (const width of [641, 768, 834, 900]) {
+      await page.setViewportSize({ width, height: 1194 })
+      const bounds = await dates.evaluateAll(elements => elements.map(element => {
+        const text = document.createRange()
+        text.selectNodeContents(element)
+        const column = element.closest<HTMLElement>('.tl-side')!.getBoundingClientRect()
+        return { date: element.textContent, columnLeft: column.left, columnRight: column.right,
+          lines: [...text.getClientRects()].map(rect => ({ left: rect.left, right: rect.right })) }
+      }))
+      for (const date of bounds) {
+        expect(date.lines.length).toBeGreaterThan(0)
+        for (const line of date.lines) {
+          const label = `${width}px ${date.date}`
+          expect(line.left, label).toBeGreaterThanOrEqual(date.columnLeft - .5)
+          expect(line.right, label).toBeLessThanOrEqual(date.columnRight + .5)
+        }
+      }
+    }
+  })
+}
+
+for (const route of routes) {
   for (const viewport of viewports) {
     test(`Research content balances its available width: ${route.name} ${viewport.name}`, async ({ page }) => {
       await expectResearchReady(page, route.path, viewport.width, viewport.height)
