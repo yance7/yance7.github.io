@@ -113,11 +113,12 @@ describe('content contracts', () => {
     })
   })
 
-  it('removes carousel presentation from the single-poster rail', () => {
+  it('keeps logical archive occurrences independent of the projected posters', () => {
     const component = readFileSync(resolve(process.cwd(), 'src/components/ConcertArchiveRail.vue'), 'utf8')
-    expect(component).not.toContain('carousel-controls')
-    expect(component).not.toContain('carouselIndexes')
-    expect(component).toContain(':poster="item.poster"')
+    expect(component).toContain('v-for="concert in concerts"')
+    expect(component).toContain(':key="concert.id"')
+    expect(component).toContain(':poster="slot.concert.poster"')
+    expect(component).toContain('class="concert-rail-track" aria-hidden="true"')
   })
 
   it('derives concert state from a supplied Beijing date', () => {

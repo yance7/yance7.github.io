@@ -1,20 +1,15 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { ConcertPoster as PosterInfo } from '../data/types'
 import { useLocale } from '../i18n'
-import { concertPosterPresentation, originalImageUrl, thumbnailFallbackUrl, thumbnailUrl } from '../utils/concertMedia'
+import { concertPosterPresentation, thumbnailFallbackUrl, thumbnailUrl } from '../utils/concertMedia'
 
-const props = defineProps<{ poster: PosterInfo; artist: string; tour: string; openLabel: string; hint: string }>()
-const emit = defineEmits<{ open: [event: MouseEvent] }>()
+const props = defineProps<{ poster: PosterInfo; eager?: boolean }>()
 const { messages } = useLocale()
-const statusId = useId()
 const containerRef = ref<HTMLElement | null>(null)
 const imageRef = ref<HTMLImageElement | null>(null)
-const openRef = ref<HTMLButtonElement | null>(null)
 const state = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 const requestId = ref(0)
-// Ignore small hand jitter; movement beyond this distance means the press became a drag.
-const pointerDragTolerance = 4
 const jpegFallback = ref(false)
 const showSkeleton = ref(false)
 let observer: IntersectionObserver | undefined
@@ -23,85 +18,6 @@ let deadline: ReturnType<typeof setTimeout> | undefined
 let nearViewport = false
 let mounted = false
 let fallbackFrame: number | undefined
-let pendingRetryPointer: {
-  pointerId: number
-  button: HTMLButtonElement
-  initialClientX: number
-  initialClientY: number
-  wasDragged: boolean
-  onPointerEnd: (event: Event) => void
-} | null = null
-let cancelledRetryClick: { pointerId: number; frame: number | undefined } | null = null
-
-function clearCancelledRetryClick() {
-  const cancelled = cancelledRetryClick
-  if (!cancelled) return
-  if (cancelled.frame !== undefined) cancelAnimationFrame(cancelled.frame)
-  cancelledRetryClick = null
-}
-
-function suppressCancelledRetryClick(pointerId: number) {
-  clearCancelledRetryClick()
-  const cancelled = { pointerId, frame: undefined as number | undefined }
-  cancelledRetryClick = cancelled
-  cancelled.frame = requestAnimationFrame(() => {
-    if (cancelledRetryClick === cancelled) cancelledRetryClick = null
-  })
-}
-
-function clearPendingRetryPointer() {
-  const pending = pendingRetryPointer
-  if (!pending) return
-  document.removeEventListener('pointermove', cancelRetryPointerAfterDrag, true)
-  document.removeEventListener('pointerup', pending.onPointerEnd, true)
-  document.removeEventListener('pointercancel', pending.onPointerEnd, true)
-  pendingRetryPointer = null
-}
-
-function cancelRetryPointerAfterDrag(event: PointerEvent) {
-  const pending = pendingRetryPointer
-  if (!pending || event.pointerId !== pending.pointerId) return
-  if (Math.hypot(event.clientX - pending.initialClientX, event.clientY - pending.initialClientY) <= pointerDragTolerance) return
-
-  pending.wasDragged = true
-  document.removeEventListener('pointermove', cancelRetryPointerAfterDrag, true)
-  try {
-    if (pending.button.hasPointerCapture(pending.pointerId)) pending.button.releasePointerCapture(pending.pointerId)
-  } catch {
-    // The browser may already be ending this pointer; pointerup cleanup still runs.
-  }
-}
-
-function trackRetryPointerPress(event: PointerEvent) {
-  if (event.pointerType !== 'mouse' || !event.isPrimary || event.button !== 0) return
-  const button = event.currentTarget as HTMLButtonElement
-
-  clearCancelledRetryClick()
-  clearPendingRetryPointer()
-  const pointerId = event.pointerId
-  const onPointerEnd = (endEvent: Event) => {
-    if ((endEvent as PointerEvent).pointerId !== pointerId) return
-    if (endEvent.type === 'pointerup' && pendingRetryPointer?.wasDragged) suppressCancelledRetryClick(pointerId)
-    clearPendingRetryPointer()
-  }
-
-  pendingRetryPointer = {
-    pointerId,
-    button,
-    initialClientX: event.clientX,
-    initialClientY: event.clientY,
-    wasDragged: false,
-    onPointerEnd
-  }
-  document.addEventListener('pointermove', cancelRetryPointerAfterDrag, true)
-  document.addEventListener('pointerup', onPointerEnd, true)
-  document.addEventListener('pointercancel', onPointerEnd, true)
-  try {
-    button.setPointerCapture(pointerId)
-  } catch {
-    clearPendingRetryPointer()
-  }
-}
 
 function updateFallbackVisibility() {
   fallbackFrame = undefined
@@ -189,26 +105,19 @@ function resetRequest() {
   jpegFallback.value = false
   showSkeleton.value = false
   state.value = 'idle'
-  if (nearViewport) startLoading()
+  if (nearViewport || props.eager) startLoading()
   void nextTick(checkCachedImage)
 }
 
-function retryImage() {
+function retry() {
   resetRequest()
   startLoading()
-  openRef.value?.focus({ preventScroll: true })
 }
 
-function handleRetryClick(event: MouseEvent) {
-  const pointerId = 'pointerId' in event ? Number((event as PointerEvent).pointerId) : null
-  if (cancelledRetryClick && pointerId === cancelledRetryClick.pointerId) {
-    clearCancelledRetryClick()
-    return
-  }
-  retryImage()
-}
+defineExpose({ state, retry })
 
 watch(() => props.poster.file, () => { if (mounted) resetRequest() }, { flush: 'post' })
+watch(() => props.eager, eager => { if (eager) startLoading() })
 
 onMounted(() => {
   mounted = true
@@ -220,7 +129,6 @@ onMounted(() => {
     }, { rootMargin: '200px' })
     if (containerRef.value) observer.observe(containerRef.value)
   } else {
-    // Native lazy loading remains responsible for offscreen network scheduling.
     window.addEventListener('scroll', scheduleFallbackVisibility, { capture: true, passive: true })
     window.addEventListener('resize', scheduleFallbackVisibility)
     updateFallbackVisibility()
@@ -229,8 +137,6 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   mounted = false
-  clearPendingRetryPointer()
-  clearCancelledRetryClick()
   requestId.value += 1
   observer?.disconnect()
   window.removeEventListener('scroll', scheduleFallbackVisibility, true)
@@ -248,45 +154,28 @@ onBeforeUnmount(() => {
     :data-poster-ratio="concertPosterPresentation(poster).kind"
     :style="{ aspectRatio: concertPosterPresentation(poster).aspectRatio }"
     :aria-busy="state === 'loading'"
-    v-pointer-sheen="{ tilt: 2.5 }"
   >
-    <button ref="openRef" class="poster-open" type="button" :aria-label="openLabel" :aria-describedby="state === 'loading' || state === 'error' ? statusId : undefined" @click="emit('open', $event)">
-      <picture :key="requestId" class="poster-foreground-layer">
-        <source v-if="!jpegFallback" :srcset="thumbnailUrl(poster.file)" type="image/webp">
-        <img
-          :key="requestId + '-' + (jpegFallback ? 'jpeg' : 'webp')"
-          ref="imageRef"
-          :data-request-id="requestId"
-          class="poster-foreground"
-          :style="{ objectPosition: poster.cropPosition }"
-          :src="thumbnailFallbackUrl(poster.file)"
-          :data-original-src="originalImageUrl(poster.file)"
-          :alt="artist + ' ' + tour + ' ' + messages.lightbox.posterAlt"
-          :width="poster.width"
-          :height="poster.height"
-          loading="lazy"
-          decoding="async"
-          @load="onImageLoad"
-          @error="onImageError"
-        >
-      </picture>
-      <span class="poster-hint" aria-hidden="true"><span>{{ hint }}</span><b>＋</b></span>
-    </button>
-    <span v-if="state === 'loading'" :id="statusId" class="sr-only" role="status" aria-live="off">{{ messages.poster.loading }}</span>
+    <picture :key="requestId" class="poster-foreground-layer">
+      <source v-if="!jpegFallback" :srcset="thumbnailUrl(poster.file)" type="image/webp">
+      <img
+        :key="requestId + '-' + (jpegFallback ? 'jpeg' : 'webp')"
+        ref="imageRef"
+        :data-request-id="requestId"
+        class="poster-foreground"
+        :style="{ objectPosition: poster.cropPosition }"
+        :src="thumbnailFallbackUrl(poster.file)"
+        alt=""
+        :width="poster.width"
+        :height="poster.height"
+        :loading="eager ? 'eager' : 'lazy'"
+        decoding="async"
+        draggable="false"
+        @load="onImageLoad"
+        @error="onImageError"
+      >
+    </picture>
+    <span v-if="state === 'loading'" class="sr-only" role="status" aria-live="off">{{ messages.poster.loading }}</span>
     <div v-if="showSkeleton" class="poster-skeleton" aria-hidden="true"></div>
-    <div v-if="state === 'error'" class="poster-error">
-      <p :id="statusId">{{ messages.poster.failed }}</p>
-      <button class="poster-retry" type="button" @pointerdown="trackRetryPointerPress" @click.stop="handleRetryClick">{{ messages.poster.retry }}</button>
-      <a class="poster-original-link" :href="originalImageUrl(poster.file)" target="_blank" rel="noopener noreferrer">{{ messages.poster.original }}</a>
-    </div>
+    <div v-if="state === 'error'" class="poster-error" aria-hidden="true"></div>
   </div>
 </template>
-
-<style scoped>
-.concert-poster:not([data-poster-state='ready']) .poster-foreground { opacity: 0; }
-.poster-skeleton { position: absolute; inset: 0; z-index: 3; pointer-events: none; background: linear-gradient(125deg, var(--surface), var(--surface-strong)); }
-.poster-error { position: absolute; inset: 0; z-index: 4; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 8px; padding: 16px; color: var(--ink); background: var(--surface-strong); text-align: center; }
-.poster-error p { flex-basis: 100%; margin: 0 0 4px; font-size: var(--text-sm); }
-.poster-error button, .poster-error a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; max-width: 100%; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--surface); color: var(--ink); font-family: var(--font-interface); font-size: var(--text-sm); overflow-wrap: anywhere; }
-.poster-error a { text-decoration: underline; text-underline-offset: 3px; }
-</style>

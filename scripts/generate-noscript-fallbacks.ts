@@ -1,20 +1,22 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { getLocalizedConcerts, getLocalizedNavItems, getLocalizedPageMeta } from '../src/data/locales'
+import { getLocalizedConcertSection, getLocalizedConcertState, getLocalizedNavItems, getLocalizedPageMeta } from '../src/data/locales'
+import { isConcertUpcoming } from '../src/data/concerts'
 import { buildLocalizedPageHref, localeRegistry } from '../src/i18n/locales'
 import { uiMessages } from '../src/i18n/messages'
 import type { Locale } from '../src/i18n/types'
 import { quoteSongTitle } from '../src/utils/typography'
+import { thumbnailFallbackUrl, thumbnailUrl } from '../src/utils/concertMedia'
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const dist = join(root, 'dist')
 const serverEntry = join(root, '.ssg-build', 'entry-server.js')
 const locales = Object.keys(localeRegistry) as Locale[]
 const fallbackNote: Record<Locale, string> = {
-  'zh-CN': '以下为构建期生成的静态演出列表；海报大图与动态效果需要 JavaScript。',
-  'zh-HK': '以下為建置期產生的靜態演出列表；海報大圖與動態效果需要 JavaScript。',
-  en: 'The static concert list below is generated at build time; poster lightbox and dynamic effects require JavaScript.'
+  'zh-CN': '当前显示静态演出档案，按日期由近及远排列。',
+  'zh-HK': '目前顯示靜態演出檔案，按日期由近至遠排列。',
+  en: 'The concert archive below is ordered from newest to oldest.'
 }
 
 function escapeHtml(value: string) {
@@ -41,12 +43,16 @@ function renderConcerts(locale: Locale) {
   const nav = getLocalizedNavItems(locale)
     .map((item) => `<a href="${escapeHtml(item.href)}"${item.key === 'concerts' ? ' aria-current="page"' : ''}>${escapeHtml(item.label)}</a>`)
     .join('')
-  const concerts = [...getLocalizedConcerts(locale)].sort((left, right) => right.date.localeCompare(left.date))
-  const items = concerts.map((concert) => `<li>
+  const { archive, now } = getLocalizedConcertState(locale)
+  const section = getLocalizedConcertSection(locale)
+  const items = archive.map((concert) => `<li id="concert-${escapeHtml(concert.id)}">
+      <picture>
+        <source srcset="${escapeHtml(thumbnailUrl(concert.poster.file))}" type="image/webp">
+        <img src="${escapeHtml(thumbnailFallbackUrl(concert.poster.file))}" alt="" width="${concert.poster.width}" height="${concert.poster.height}"${concert.poster.cropPosition ? ` style="object-position: ${escapeHtml(concert.poster.cropPosition)}"` : ''} loading="lazy" decoding="async">
+      </picture>
       <time datetime="${concert.date}">${concert.date}</time>
       <strong>${escapeHtml(concert.artist)} — ${escapeHtml(concert.tour)}</strong>
-      <span>${escapeHtml(concert.venue)}</span>
-      <a href="/assets/images/concerts/originals/${escapeHtml(concert.poster.file)}" target="_blank" rel="noopener noreferrer">${escapeHtml(messages.poster.original)}</a>
+      <span>${escapeHtml(concert.venue)} · ${escapeHtml(isConcertUpcoming(concert, now) ? section.upcoming : section.attended)}</span>
     </li>`).join('')
   const switcher = localeSwitcher(locale, (code) => `${localeRegistry[code].pathPrefix}/concerts/`)
   return `<main tabindex="-1" class="noscript-fallback" data-noscript-fallback="concerts">
@@ -56,7 +62,7 @@ function renderConcerts(locale: Locale) {
     ${page.credit ? `<p class="noscript-fallback-credit"><b>${escapeHtml(page.credit.artist)}</b><span><i aria-hidden="true">/</i> ${escapeHtml(quoteSongTitle(page.credit.song, locale))}</span><cite><i aria-hidden="true">/</i> ${escapeHtml(page.credit.release)}</cite></p>` : ''}
     <p>${escapeHtml(page.copy)}</p>
     <p class="noscript-notice">${escapeHtml(fallbackNote[locale])}</p>
-    <ul class="noscript-concert-list">${items}</ul>
+    <ol class="noscript-concert-list" role="list">${items}</ol>
     ${switcher}
   </main>`
 }

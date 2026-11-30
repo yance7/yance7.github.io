@@ -381,7 +381,6 @@ html:not([data-js='true']) .startup-shell { display: none; }
 .shell-fallback-list time { color: var(--gold); font-family: var(--font-technical); font-size: var(--text-xs); }
 .shell-fallback-list strong { color: var(--ink); font-weight: 600; }
 .shell-fallback-list span { color: var(--muted); font-size: var(--text-sm); }
-.shell-fallback-list a { color: var(--aqua-text); font-size: var(--text-xs); text-decoration: underline; }
 .shell-fallback nav { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; }
 .shell-fallback nav a { color: var(--gold-text); text-decoration: underline; }
 

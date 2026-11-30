@@ -11,7 +11,6 @@ const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const PORT = Number(process.env.PLAYWRIGHT_PORT ?? 4174)
 const BASE_URL = `http://127.0.0.1:${PORT}`
 const INP_BUDGET = 200
-const concertPosterSelector = '.concert-rail-card .concert-poster'
 
 async function runHonorScopeFilter(page) {
   const selector = '[data-honor-filter="international"]'
@@ -56,25 +55,7 @@ const scenarios = [
       },
       {
         page: '/concerts/',
-        interactions: [
-          {
-            name: 'lightbox-open',
-            selector: '.concert-rail-card .poster-open',
-            prepare: warmLightbox,
-            run: async (page) => {
-              await page.click('.concert-rail-card .poster-open')
-              await page.waitForSelector('.lightbox')
-            }
-          },
-          {
-            name: 'lightbox-close',
-            selector: '.lb-close',
-            run: async (page) => {
-              await page.click('.lb-close')
-              await page.waitForSelector('.lightbox', { hidden: true })
-            }
-          }
-        ]
+        interactions: concertRailInteractions((page, selector) => page.click(selector))
       }
     ]
   },
@@ -111,25 +92,7 @@ const scenarios = [
       },
       {
         page: '/concerts/',
-        interactions: [
-          {
-            name: 'lightbox-open',
-            selector: '.concert-rail-card .poster-open',
-            prepare: warmLightbox,
-            run: async (page) => {
-              await page.click('.concert-rail-card .poster-open')
-              await page.waitForSelector('.lightbox')
-            }
-          },
-          {
-            name: 'lightbox-close',
-            selector: '.lb-close',
-            run: async (page) => {
-              await page.click('.lb-close')
-              await page.waitForSelector('.lightbox', { hidden: true })
-            }
-          }
-        ]
+        interactions: concertRailInteractions((page, selector) => page.tap(selector))
       }
     ]
   }
@@ -139,33 +102,36 @@ function delay(ms) {
   return new Promise((resolveDelay) => setTimeout(resolveDelay, ms))
 }
 
-async function waitForConcertPoster(page) {
-  await page.waitForFunction((selector) => {
-    const image = document.querySelector(`${selector} img`)
-    return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0
-  }, { timeout: 15000 }, concertPosterSelector)
+function concertRailInteractions(activate) {
+  return ['next', 'previous'].map(direction => {
+    const selector = `[data-rail-direction="${direction}"]`
+    return {
+      name: 'concert-' + direction,
+      selector,
+      prepare: direction === 'next' ? prepareConcertRail : undefined,
+      async run(page) {
+        const before = await page.$eval('.concert-current', element => element.dataset.currentConcertId)
+        await activate(page, selector)
+        await page.waitForFunction(previous => {
+          const current = document.querySelector('[data-current-concert-id]')
+          const rail = document.querySelector('#concert-archive-rail')
+          const poster = rail?.querySelector('[data-centered="true"]')
+          if (!current || !rail || !poster || current.dataset.currentConcertId === previous) return false
+          const outer = rail.getBoundingClientRect()
+          const center = poster.getBoundingClientRect()
+          return Math.abs((outer.left + outer.right - center.left - center.right) / 2) <= .5
+        }, {}, before)
+      }
+    }
+  })
 }
 
-async function warmConcertPoster(page) {
-  await page.$eval(concertPosterSelector, (element) => element.scrollIntoView({ block: 'center' }))
-  await page.hover(concertPosterSelector)
-  await waitForConcertPoster(page)
-  await delay(350)
-}
-
-async function warmLightbox(page) {
-  await warmConcertPoster(page)
-  const openButton = `${concertPosterSelector} .poster-open`
-  await page.click(openButton)
-  await page.waitForSelector('.lightbox')
-  await page.waitForFunction(() => {
-    const image = document.querySelector('.lightbox img')
-    return image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0
-  }, { timeout: 15000 })
-  await delay(350)
-  await page.click('.lb-close')
-  await page.waitForSelector('.lightbox', { hidden: true })
-  await delay(350)
+async function prepareConcertRail(page) {
+  await page.waitForSelector('.concert-archive-shell[data-rail-ready="true"]')
+  const playback = '[data-rail-playback]'
+  await page.$eval(playback, element => element.scrollIntoView({ block: 'center' }))
+  await page.click(playback)
+  await page.waitForSelector('.concert-rail-card[data-centered="true"] .concert-poster[data-poster-state="ready"]')
 }
 
 function chromeExecutable() {
@@ -266,7 +232,8 @@ async function runScenario(browser, scenario, route) {
     width: scenario.width,
     height: scenario.height,
     deviceScaleFactor: scenario.viewport === 'mobile' ? 2 : 1,
-    isMobile: scenario.viewport === 'mobile'
+    isMobile: scenario.viewport === 'mobile',
+    hasTouch: scenario.viewport === 'mobile'
   })
 
   const flow = await startFlow(page, {

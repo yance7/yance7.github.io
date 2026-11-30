@@ -15,7 +15,6 @@ function expectFallbackBeforeEnhanced(source: string, fallback: string, enhanced
 describe('cross-platform reading fallbacks', () => {
   const homeHero = read('src/styles/home-hero.css')
   const shell = read('src/styles/shell.css')
-  const components = read('src/styles/components.css')
   const responsive = read('src/styles/responsive.css')
   const concerts = read('src/styles/concerts.css')
 
@@ -25,44 +24,21 @@ describe('cross-platform reading fallbacks', () => {
       'min-height: clamp(560px, calc(100vh - 88px), 820px);',
       'min-height: clamp(560px, calc(100svh - 88px), 820px);'
     )
-    expect(components).toContain('--lb-stage-top: max(var(--lb-stage-block), env(safe-area-inset-top, 0px));')
-    expect(components).toContain('--lb-stage-bottom: max(var(--lb-stage-block), env(safe-area-inset-bottom, 0px));')
-    expect(components).toContain('--lb-stage-max: calc(100dvh - var(--lb-meta-reserve) - var(--lb-stage-top) - var(--lb-stage-bottom));')
-    expectFallbackBeforeEnhanced(
-      components,
-      'max-height: min(100%, 82vh);',
-      'max-height: min(100%, 82vh, calc(100dvh - var(--lb-meta-reserve) - 72px), var(--lb-stage-max));'
-    )
-    expectFallbackBeforeEnhanced(
-      responsive,
-      'max-height: min(100%, 76vh);',
-      'max-height: min(100%, 76vh, calc(100dvh - var(--lb-meta-reserve) - 72px), var(--lb-stage-max));'
-    )
   })
 
-  it('keeps translucent surfaces readable without backdrop-filter', () => {
-    const backdropFallback = '@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))'
-    const componentFallback = components.slice(components.indexOf(backdropFallback))
-    const concertFallback = concerts.slice(concerts.indexOf(backdropFallback))
-
-    expect(componentFallback).toContain('.lb-meta-dock')
-    expect(componentFallback).toContain('background: var(--surface-strong)')
-    expect(componentFallback).toContain('backdrop-filter: none')
-    expect(concertFallback).toContain('.poster-hint')
-    expect(concertFallback).toContain('background: var(--media-overlay-bg-strong)')
-    expect(concertFallback).toContain('backdrop-filter: none')
-  })
-
-  it('draws the poster outline without affecting layout, input or blending', () => {
-    const outline = concerts.match(/\.concert-poster::after\s*\{([^}]+)\}/u)?.[1] ?? ''
-
-    expect(outline).toMatch(/\bposition:\s*absolute\s*;/u)
-    expect(outline).toMatch(/\binset:\s*0\s*;/u)
-    expect(outline).toMatch(/\bborder-radius:\s*inherit\s*;/u)
-    expect(outline).toMatch(/\bbox-shadow:\s*inset 0 0 0 1px var\(--media-outline\)\s*;/u)
-    expect(outline).toMatch(/\bpointer-events:\s*none\s*;/u)
-    expect(outline).not.toMatch(/\b(?:background(?:-[a-z-]+)?|(?:backdrop-)?filter)\s*:/u)
+  it('clips the concert track and preserves vertical scrolling on touch browsers', () => {
+    expectFallbackBeforeEnhanced(concerts, 'overflow: hidden;', 'overflow: clip;')
+    expectFallbackBeforeEnhanced(concerts, 'touch-action: pan-y;', 'touch-action: pan-y pinch-zoom;')
+    expect(concerts).toMatch(/\.concert-rail-track\s*\{[^}]+pointer-events: none/u)
     expect(concerts).not.toMatch(/\b(?:mix|background)-blend-mode\s*:/u)
+  })
+
+  it('keeps the floating navigation surface readable without backdrop-filter', () => {
+    const backdropFallback = '@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))'
+    const navigationFallback = shell.slice(shell.indexOf(backdropFallback))
+    expect(navigationFallback).toContain(".site-nav[data-header-state='floating'] .site-nav-surface")
+    expect(navigationFallback).toContain('background: var(--surface-strong)')
+    expect(navigationFallback).toContain('backdrop-filter: none')
   })
 
   it('keeps lyric hero entrances unified without per-character stagger', () => {

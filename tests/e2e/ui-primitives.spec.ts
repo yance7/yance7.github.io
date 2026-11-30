@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test'
-import { resolve, sep } from 'node:path'
 import { expectInSafeArea, expectTouchTarget, setSafeInsets } from './helpers/safe-area'
 
 for (const preference of ['reduced motion', 'forced colors'] as const) {
@@ -34,8 +33,7 @@ test('@pointer-refinement shared buttons keep static feedback on coarse touch de
 test('@pointer-refinement shared button press keeps its semantic hit area stable', async ({ page }) => {
   test.skip(!(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)), 'fine pointer only')
   await page.goto('/404.html')
-  // Exercise the actual shared primitive on a stable page. Modal entry and
-  // dismissal have their own lightbox tests and must not gate press geometry.
+  // Exercise the shared button in its resting layout.
   const button = page.locator('.error-actions .y-button').first()
   await button.hover()
   const baseline = await button.boundingBox()
@@ -105,105 +103,18 @@ test('reading progress exposes one non-interactive semantic surface', async ({ p
   await expect(progress).toHaveAttribute('aria-valuenow', '0')
 })
 
-test('lightbox keeps metadata and quiet control chrome bounded', async ({ page }) => {
-  await page.goto('/concerts/')
-  await page.locator('.concert-poster .poster-open').first().click()
-
-  const lightbox = page.locator('.lightbox')
-  await expect(lightbox).toBeVisible()
-  await expect(lightbox).not.toHaveClass(/lightbox-enter-active/)
-  await expect(page.locator('.lb-stage img')).toHaveClass(/loaded/)
-  await expect(page.locator('.lb-meta-dock')).toHaveCount(1)
-  await expect(page.locator('.lb-meta-copy')).toBeVisible()
-  await expect(page.locator('.lb-meta-copy small')).toHaveText('演唱会')
-  await expect(page.locator('.lb-meta-index')).toHaveText(/\d+ \/ \d+/)
-  await expect(page.locator('.lb-close')).toHaveClass(/y-button--icon/)
-  await expect(page.locator('.lb-nav')).toHaveCount(0)
-
-  const geometry = await page.evaluate(() => ({
-    viewport: { width: window.innerWidth, height: window.innerHeight },
-    lightbox: (() => {
-      const element = document.querySelector<HTMLElement>('.lightbox')
-      const rect = element?.getBoundingClientRect()
-      return { width: rect?.width ?? 0, height: rect?.height ?? 0 }
-    })(),
-    stage: (() => {
-      const element = document.querySelector<HTMLElement>('.lb-stage')
-      const rect = element?.getBoundingClientRect()
-      return {
-        top: rect?.top ?? 0,
-        bottom: rect?.bottom ?? 0,
-        height: rect?.height ?? 0,
-        marginBottom: element ? getComputedStyle(element).marginBottom : ''
-      }
-    })(),
-    image: (() => {
-      const element = document.querySelector<HTMLImageElement>('.lb-stage img')
-      const rect = element?.getBoundingClientRect()
-      return {
-        bottom: rect?.bottom ?? 0,
-        top: rect?.top ?? 0,
-        height: rect?.height ?? 0,
-        computedHeight: element ? getComputedStyle(element).height : '',
-        maxHeight: element ? getComputedStyle(element).maxHeight : ''
-      }
-    })(),
-    metadata: (() => {
-      const rect = document.querySelector<HTMLElement>('.lb-meta-dock')?.getBoundingClientRect()
-      return { top: rect?.top ?? 0, height: rect?.height ?? 0 }
-    })()
-  }))
-  expect(geometry.image.bottom, JSON.stringify(geometry)).toBeLessThanOrEqual(geometry.metadata.top - 12)
-
-  await page.keyboard.press('Escape')
-  await expect(lightbox).toHaveCount(0)
-})
-
-test.describe('lightbox safe area', () => {
-  test.use({ hasTouch: true, isMobile: true })
-
-  for (const sample of [
-    { width: 390, height: 844, insets: { top: 43, right: 0, bottom: 28, left: 0 } },
-    { width: 760, height: 390, insets: { top: 0, right: 35, bottom: 21, left: 39 } }
-  ]) {
-    test(`multi-image lightbox keeps touch controls in the safe area at ${sample.width}×${sample.height}`, async ({ page, browserName }) => {
-      test.skip(browserName !== 'chromium', 'Uses Chromium safe area emulation')
-      const { width, height, insets } = sample
-      await page.setViewportSize({ width, height })
-      await page.emulateMedia({ reducedMotion: 'reduce' })
-      await setSafeInsets(page, insets)
-      const fixtureRoot = process.env.MEDIA_FIXTURE_ROOT ?? resolve(process.cwd(), 'test-results/media-fixture')
-      await page.route('**/media-fixture/**', route => {
-        const path = new URL(route.request().url()).pathname.slice('/media-fixture/'.length)
-        const file = resolve(fixtureRoot, path || 'index.html')
-        return file.startsWith(fixtureRoot + sep) ? route.fulfill({ path: file }) : route.abort()
-      })
-      await page.route('**/assets/images/concerts/originals/fixture-*.jpg', route => route.fulfill({
-        path: resolve(process.cwd(), 'public/assets/images/concerts/originals/concert-20251108-kpl-finals.jpg')
-      }))
-      await page.goto('/media-fixture/?view=lightbox', { waitUntil: 'domcontentloaded' })
-      await expect(page.locator('html')).toHaveAttribute('data-fixture-ready', 'true')
-
-      const dialog = page.getByRole('dialog', { name: 'Concert poster gallery' })
-      const close = dialog.getByRole('button', { name: 'Close lightbox' })
-      const previous = dialog.getByRole('button', { name: 'Previous image' })
-      const next = dialog.getByRole('button', { name: 'Next image' })
-      await expect(close).toBeFocused()
-      await expect(dialog.locator('.lb-stage img')).toHaveClass(/loaded/)
-      for (const target of [close, previous, next]) {
-        await expectInSafeArea(target, insets)
-        await expectTouchTarget(target)
-      }
-      await expectInSafeArea(dialog.locator('.lb-stage img'), insets)
-      await expectInSafeArea(dialog.locator('.lb-meta'), insets)
-
-      await next.tap()
-      await expect(dialog.locator('.lb-meta-index')).toHaveText('2 / 2')
-      await previous.tap()
-      await expect(dialog.locator('.lb-meta-index')).toHaveText('1 / 2')
-      await close.tap()
-      await expect(dialog).toHaveCount(0)
-    })
+test('concert rail controls keep touch-sized bounds within the phone safe area', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Safe-area override is provided by Chromium')
+  const insets = { top: 15, right: 12, bottom: 15, left: 12 }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/concerts/#concert-fforever-2026-10-06')
+  await setSafeInsets(page, insets)
+  const controls = page.locator('.concert-rail-controls')
+  await controls.scrollIntoViewIfNeeded()
+  for (const control of await controls.getByRole('button').all()) {
+    await expectInSafeArea(control, insets)
+    await expectTouchTarget(control)
   }
 })
 

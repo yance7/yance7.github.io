@@ -7,18 +7,13 @@ import { describe, expect, it } from 'vitest'
 const root = process.cwd()
 
 describe('media release contracts', () => {
-  it('reserves a stable responsive lightbox stage', () => {
-    const components = readFileSync(resolve(root, 'src/styles/components.css'), 'utf8')
-    const stage = components.match(/\.lb-stage\s*\{([^}]+)\}/u)?.[1] ?? ''
-    const image = components.match(/\.lb-stage\s+img\s*\{([^}]+)\}/u)?.[1] ?? ''
-    expect(stage).toContain('position: absolute;')
-    expect(stage).toContain('inset: var(--lb-stage-top)')
-    expect(stage).toContain('calc(var(--lb-meta-reserve) + var(--lb-stage-bottom))')
-    for (const side of ['left', 'right']) {
-      expect(stage).toContain(`max(var(--lb-stage-inline), env(safe-area-inset-${side}, 0px))`)
-    }
-    expect(image).toContain('max-width: min(100%,')
-    expect(image).toContain('max-height: min(100%,')
+  it('reserves the concert stage independently of moving posters', () => {
+    const concerts = readFileSync(resolve(root, 'src/styles/concerts.css'), 'utf8')
+    const stage = concerts.match(/\.concert-archive-rail\s*\{([^}]+)\}/u)?.[1] ?? ''
+    expect(stage).toContain('block-size:')
+    expect(stage).toContain('overflow: clip;')
+    expect(stage).toContain('touch-action: pan-y pinch-zoom;')
+    expect(concerts).toContain('object-fit: cover;')
   })
 
   it('reports a clean asset metadata audit without changing files', () => {

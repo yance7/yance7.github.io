@@ -462,19 +462,17 @@ test('theme changes restore the native cursor until the pointer moves again', as
   await expect(page.locator('html')).toHaveClass(/sitewide-cursor-active/)
 })
 
-test('lightbox changes restore the native cursor after closing', async ({ page }) => {
-  test.skip(!(await supportsCustomCursor(page)), 'custom pointer is only enabled for a fine, hovering pointer')
+test('the concert track uses its native grab cursor and the buttons use the site cursor', async ({ page }) => {
+  test.skip(!(await supportsCustomCursor(page)), 'Custom cursor is available on a fine, hovering pointer')
   await page.goto('/concerts/')
   await waitForHydration(page)
-  const cursor = page.locator('.sitewide-cursor')
-  await page.locator('.poster-open').first().click()
-  await expect(page.locator('.lightbox')).toBeVisible()
+  const stage = page.locator('.concert-archive-rail')
+  const next = page.getByRole('button', { name: '下一场' })
+  await next.hover()
+  await expect(page.locator('html')).toHaveClass(/sitewide-cursor-active/)
+  await stage.hover()
   await expect(page.locator('html')).not.toHaveClass(/sitewide-cursor-active/)
-  await page.locator('.lb-close').hover()
-  await expect(cursor).toHaveAttribute('data-context', 'interactive')
-  await page.locator('.lb-close').click()
-  await expect(page.locator('.lightbox')).toHaveCount(0)
-  await expect(page.locator('html')).not.toHaveClass(/sitewide-cursor-active/)
+  await expect(stage).toHaveCSS('cursor', 'grab')
 })
 
 test('keeps custom cursor disabled on coarse touch devices', async ({ page }) => {

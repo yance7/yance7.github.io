@@ -14,7 +14,6 @@ import SiteHeader from './components/SiteHeader.vue'
 import ArchiveHero from './components/ArchiveHero.vue'
 import HomeHero from './components/HomeHero.vue'
 import SiteFooter from './components/SiteFooter.vue'
-import ImageLightbox from './components/ImageLightbox.vue'
 import ScrollProgress from './components/ScrollProgress.vue'
 import PageLoadError from './components/PageLoadError.vue'
 import PageContentSkeleton from './components/PageContentSkeleton.vue'
@@ -22,7 +21,6 @@ import SitewideCursor from './components/SitewideCursor.vue'
 
 import NotFoundPage from './pages/NotFoundPage.vue'
 
-import type { LightboxPayload } from './data/types'
 import type { SiteRenderContext } from './app/renderContext'
 
 const props = defineProps<{ context: SiteRenderContext; initialPage?: Component }>()
@@ -36,7 +34,6 @@ const homeHeroRuntimeEnabled = ref(!deferHomeHeroRuntime)
 const { initTheme } = useTheme()
 const { locale, messages } = useLocale()
 
-const lightbox = ref<LightboxPayload | null>(null)
 type PageLoadState = 'loading' | 'ready' | 'error'
 
 const pageLoader = page ? getPageLoader(page) : undefined
@@ -403,13 +400,6 @@ const heroCopy = computed(() => (isError ? messages.value.error404.copy : meta.v
 const heroCredit = computed(() => (isError ? null : meta.value.credit ?? null))
 
 const currentPage = props.initialPage ?? (pageLoader ? defineAsyncComponent(loadPage) : NotFoundPage)
-function handleLightbox(data: LightboxPayload) { lightbox.value = data }
-function closeLightbox() { lightbox.value = null }
-function moveLightbox(step: number) {
-  if (!lightbox.value) return
-  const total = lightbox.value.images.length
-  lightbox.value.index = (lightbox.value.index + step + total) % total
-}
 </script>
 
 <template>
@@ -440,28 +430,14 @@ function moveLightbox(step: number) {
         :credit="heroCredit"
       />
 
-      <component
-        v-if="initialPage"
-        :is="initialPage"
-        @open-lightbox="handleLightbox"
-      />
+      <component v-if="initialPage" :is="initialPage" />
 
       <Suspense v-else-if="pageContentEnabled" @resolve="handlePageResolved">
-        <component :is="currentPage" @open-lightbox="handleLightbox" />
+        <component :is="currentPage" />
         <template #fallback><PageContentSkeleton v-if="showPageSkeleton" /></template>
       </Suspense>
     </main>
 
     <SiteFooter v-if="page === 'concerts' || pageLoadState !== 'loading'" />
-
-    <ImageLightbox
-      v-if="lightbox"
-      :images="lightbox.images"
-      :index="lightbox.index"
-      :meta="lightbox.meta"
-      @close="closeLightbox"
-      @prev="moveLightbox(-1)"
-      @next="moveLightbox(1)"
-    />
   </div>
 </template>

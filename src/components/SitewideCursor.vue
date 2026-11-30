@@ -91,7 +91,7 @@ function resetCursor() {
 function classifyTarget(target: Element | null): CursorContext | null {
   if (!target) return 'surface'
 
-  if (target.closest(`${DISABLED_SELECTOR}, [inert]`)) return null
+  if (target.closest(`${DISABLED_SELECTOR}, [inert], [data-native-cursor]`)) return null
   const textTarget = target.closest(TEXT_SELECTOR)
   if (textTarget) {
     if (textTarget.hasAttribute('contenteditable')) {

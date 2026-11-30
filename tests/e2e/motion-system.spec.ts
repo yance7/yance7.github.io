@@ -70,7 +70,6 @@ test('@pointer-refinement magnetic buttons keep a stable hit area and bounded vi
 })
 
 for (const surface of [
-  { route: 'concerts', card: '.concert-rail-card:first-child', hover: '.poster-open', title: '.concert-info h3' },
   { route: 'works', card: '#project-fresheye', hover: 'h3', title: 'h3' },
   { route: 'honors', card: '.honor-card:first-child', hover: 'h3', title: 'h3' }
 ]) {
@@ -83,19 +82,15 @@ for (const surface of [
     await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/)
     const card = page.locator(surface.card).first()
     const target = card.locator(surface.hover).first()
-    const sheen = surface.route === 'concerts' ? card.locator('.concert-poster') : card
+    const sheen = card
     const outside = { x: 12, y: 200 }
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
-    if (surface.route === 'concerts') {
-      await expect(page.locator('.concert-archive-rail')).toHaveAttribute('data-rail-ready', 'true')
-    }
     // Keep Playwright's own scrolling from moving the surface under a stationary pointer.
     await page.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto' })
     await card.evaluate(element => scrollTo({ top: scrollY + element.getBoundingClientRect().top - 170, behavior: 'instant' }))
     await expect(card).toHaveClass(/\brevealed\b/)
     await expect(card).toHaveCSS('transform', 'none')
     await expect(target).toBeInViewport({ ratio: .99 })
-    if (surface.route === 'concerts') await expect(sheen).toHaveAttribute('data-poster-state', 'ready')
     await page.mouse.move(outside.x, outside.y)
     expect(await card.evaluate((element, point) => {
       const hit = document.elementFromPoint(point.x, point.y)
@@ -104,15 +99,11 @@ for (const surface of [
 
     const readStyle = () => card.evaluate(element => {
       const style = getComputedStyle(element)
-      const poster = element.querySelector('.poster-foreground')
-      const hint = element.querySelector('.poster-hint')
       return {
         translation: style.translate,
         border: style.borderTopColor,
         background: style.backgroundColor,
-        accent: getComputedStyle(element, '::before').width,
-        posterScale: poster && getComputedStyle(poster).transform,
-        hintOpacity: hint && getComputedStyle(hint).opacity
+        accent: getComputedStyle(element, '::before').width
       }
     })
     const readSheen = () => sheen.evaluate(element => ['--pointer-active', '--rx', '--ry'].map(name => element.style.getPropertyValue(name)))
@@ -120,7 +111,6 @@ for (const surface of [
     const resting = await readStyle()
     await target.hover({ position: { x: 24, y: 12 } })
     await expect.poll(readSheenActivation).toBe('1')
-    if (surface.route === 'concerts') await expect.poll(async () => (await readSheen()).slice(1)).not.toEqual(['', ''])
     await expect.poll(readStyle).not.toEqual(resting)
 
     const client = await context.newCDPSession(page)

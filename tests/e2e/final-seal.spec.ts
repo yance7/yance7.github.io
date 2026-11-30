@@ -22,8 +22,7 @@ const viewports = [
 const criticalTouchTargetSelector = [
   '.menu-trigger',
   '.theme-orbit',
-  '.poster-open',
-  '.lb-close'
+  '.concert-rail-controls button'
 ].join(', ')
 
 async function waitForA11yReady(page: Page) {
@@ -169,14 +168,14 @@ for (const theme of ['light', 'dark'] as const) {
   }
 }
 
-test('forced colors preserve concert poster keyboard-focus boundaries', async ({ page, browserName }) => {
+test('forced colors preserve the concert rail control boundaries on keyboard focus', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Forced-colors emulation is provided by Chromium in this matrix')
   await page.emulateMedia({ forcedColors: 'active' })
   await page.goto('/concerts/')
 
-  const focusTarget = page.locator('.concert-rail-card .poster-open').first()
+  const focusTarget = page.locator('[data-rail-direction="next"]')
   await focusTarget.focus()
-  const boundary = await focusTarget.evaluate((element) => {
+  const boundary = await focusTarget.locator('span').evaluate((element) => {
     const style = getComputedStyle(element)
     return {
       borderWidth: Number.parseFloat(style.borderWidth),

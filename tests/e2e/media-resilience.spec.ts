@@ -19,289 +19,32 @@ function deferred() {
   return { promise, release }
 }
 
-async function waitForStableDocumentScroll(page: Page) {
-  await expect.poll(() => page.evaluate(() => new Promise<boolean>((resolve) => {
-    const rail = document.querySelector<HTMLElement>('#concert-archive-rail')
-    if (!rail) {
-      resolve(false)
-      return
-    }
-    let previous = window.scrollY
-    let previousRail = rail.scrollLeft
-    let stableFrames = 0
-    let checkedFrames = 0
-    const check = () => {
-      const current = window.scrollY
-      const currentRail = rail.scrollLeft
-      stableFrames = Math.abs(current - previous) <= 1 && Math.abs(currentRail - previousRail) <= 1
-        ? stableFrames + 1
-        : 0
-      checkedFrames += 1
-      if (stableFrames >= 8) {
-        resolve(true)
-      } else if (checkedFrames >= 120) {
-        resolve(false)
-      } else {
-        previous = current
-        previousRail = currentRail
-        requestAnimationFrame(check)
-      }
-    }
-    requestAnimationFrame(check)
-  }))).toBe(true)
-}
-
-async function startPosterRetryEventCapture(page: Page) {
-  await page.evaluate(() => {
-    type RetryDebug = {
-      events: Array<Record<string, unknown>>
-      mutations: Array<Record<string, unknown>>
-      buttonRect: Record<string, number>
-      cleanup?: () => void
-    }
-    const debugWindow = window as typeof window & { __posterRetryDebug?: RetryDebug }
-    const retry = document.querySelector<HTMLButtonElement>('.concert-poster .poster-retry')
-    const poster = retry?.closest<HTMLElement>('.concert-poster')
-    const card = retry?.closest<HTMLElement>('.concert-rail-card')
-    const rail = document.querySelector<HTMLElement>('#concert-archive-rail')
-    if (!retry || !poster) throw new Error('The poster retry button was not present for event capture')
-
-    const rect = retry.getBoundingClientRect()
-    const debug: RetryDebug = {
-      events: [],
-      mutations: [],
-      buttonRect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
-    }
-    debugWindow.__posterRetryDebug = debug
-
-    const describe = (element: Element | null) => element
-      ? `${element.tagName.toLowerCase()}${element.id ? '#' + element.id : ''}${element.getAttribute('class') ? '.' + element.getAttribute('class')!.trim().replace(/\s+/gu, '.') : ''}`
-      : null
-    const record = (event: Event, phase: 'capture' | 'bubble') => {
-      const pointer = event as PointerEvent
-      const hasPoint = typeof pointer.clientX === 'number' && typeof pointer.clientY === 'number'
-      const x = hasPoint ? pointer.clientX : null
-      const y = hasPoint ? pointer.clientY : null
-      const target = event.target instanceof Element ? event.target : null
-      const path = event.composedPath().filter((node): node is Element => node instanceof Element)
-      const isInsidePoster = path.includes(poster)
-      const isNearRetry = x !== null && y !== null
-        && x >= rect.left - 80 && x <= rect.right + 80
-        && y >= rect.top - 80 && y <= rect.bottom + 80
-      if (event.type !== 'scroll' && !isInsidePoster && !isNearRetry) return
-      if (event.type === 'pointermove' && debug.events.filter(entry => entry.type === 'pointermove').length >= 8) return
-
-      const hit = x !== null && y !== null ? document.elementFromPoint(x, y) : null
-      const buttonRect = retry.getBoundingClientRect()
-      const cardStyle = card ? getComputedStyle(card) : null
-      debug.events.push({
-        type: event.type,
-        phase,
-        time: performance.now(),
-        trusted: event.isTrusted,
-        defaultPrevented: event.defaultPrevented,
-        target: describe(target),
-        path: path.slice(0, 6).map(describe),
-        hitAtPoint: describe(hit),
-        point: x !== null && y !== null ? { x, y } : null,
-        pointerType: 'pointerType' in event ? pointer.pointerType : null,
-        pointerId: 'pointerId' in event ? pointer.pointerId : null,
-        button: 'button' in event ? pointer.button : null,
-        isPrimary: 'isPrimary' in event ? pointer.isPrimary : null,
-        scrollY: window.scrollY,
-        railScrollLeft: rail?.scrollLeft ?? null,
-        activeElement: describe(document.activeElement),
-        retryConnected: retry.isConnected,
-        retryRect: { left: buttonRect.left, top: buttonRect.top, right: buttonRect.right, bottom: buttonRect.bottom },
-        posterState: poster.dataset.posterState,
-        posterTransform: getComputedStyle(poster).transform,
-        posterTranslate: getComputedStyle(poster).translate,
-        revealImmediate: card?.dataset.revealImmediate ?? null,
-        revealClass: card?.className ?? null,
-        transitionDelay: card ? getComputedStyle(card).transitionDelay : null,
-        cardRect: card ? (() => {
-          const cardRect = card.getBoundingClientRect()
-          return { left: cardRect.left, top: cardRect.top, right: cardRect.right, bottom: cardRect.bottom }
-        })() : null,
-        cardTransform: cardStyle?.transform ?? null,
-        cardTranslate: cardStyle?.translate ?? null
-      })
-    }
-
-    const cleanupCallbacks: Array<() => void> = []
-    const listen = (target: EventTarget, type: string, phase: 'capture' | 'bubble', capture: boolean) => {
-      const listener: EventListener = event => record(event, phase)
-      target.addEventListener(type, listener, capture)
-      cleanupCallbacks.push(() => target.removeEventListener(type, listener, capture))
-    }
-    for (const type of ['pointerover', 'pointermove', 'pointerdown', 'mousedown', 'focusin', 'pointerup', 'mouseup', 'click', 'pointercancel', 'gotpointercapture', 'lostpointercapture']) {
-      listen(document, type, 'capture', true)
-      listen(document, type, 'bubble', false)
-    }
-    listen(window, 'scroll', 'capture', true)
-    const observer = new MutationObserver(records => {
-      for (const mutation of records) {
-        debug.mutations.push({
-          time: performance.now(),
-          type: mutation.type,
-          target: describe(mutation.target instanceof Element ? mutation.target : null),
-          attributeName: mutation.attributeName,
-          posterState: poster.dataset.posterState,
-          requestId: poster.querySelector<HTMLImageElement>('.poster-foreground')?.dataset.requestId ?? null,
-          added: [...mutation.addedNodes].map(node => node instanceof Element ? describe(node) : node.nodeName),
-          removed: [...mutation.removedNodes].map(node => node instanceof Element ? describe(node) : node.nodeName)
-        })
-      }
-    })
-    observer.observe(poster, { attributes: true, attributeFilter: ['data-poster-state'], childList: true, subtree: true })
-    cleanupCallbacks.push(() => observer.disconnect())
-    debug.cleanup = () => cleanupCallbacks.splice(0).forEach(cleanup => cleanup())
-  })
-}
-
-async function attachPosterRetryEventCapture(page: Page, scenario: Awaited<ReturnType<typeof preparePosterRetry>>) {
-  const pageState = await page.evaluate(() => {
-    const debugWindow = window as typeof window & { __posterRetryDebug?: {
-      events: Array<Record<string, unknown>>
-      mutations: Array<Record<string, unknown>>
-      buttonRect: Record<string, number>
-    } }
-    const poster = document.querySelector<HTMLElement>('.concert-poster')
-    const retry = poster?.querySelector<HTMLButtonElement>('.poster-retry')
-    const image = poster?.querySelector<HTMLImageElement>('.poster-foreground')
-    const rect = retry?.getBoundingClientRect()
-    return {
-      events: debugWindow.__posterRetryDebug?.events ?? [],
-      mutations: debugWindow.__posterRetryDebug?.mutations ?? [],
-      initialButtonRect: debugWindow.__posterRetryDebug?.buttonRect ?? null,
-      final: {
-        scrollY: window.scrollY,
-        activeElement: document.activeElement instanceof Element ? document.activeElement.tagName.toLowerCase() + '.' + document.activeElement.getAttribute('class') : null,
-        posterState: poster?.dataset.posterState ?? null,
-        retryConnected: retry?.isConnected ?? false,
-        retryRect: rect ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom } : null,
-        imageSource: image?.currentSrc ?? null,
-        requestId: image?.dataset.requestId ?? null,
-        imageComplete: image?.complete ?? null,
-        imageNaturalWidth: image?.naturalWidth ?? null
-      }
-    }
-  })
-  const evidence = {
-    ...pageState,
-    initialRequestId: scenario.initialRequestId,
-    initialUrls: scenario.initialUrls,
-    retryUrls: scenario.retryUrls
-  }
-  const serialized = JSON.stringify(evidence, null, 2)
-  await test.info().attach('poster-retry-native-events.json', {
-    body: Buffer.from(serialized, 'utf8'),
-    contentType: 'application/json'
-  })
-  console.info(`POSTER_RETRY_NATIVE_EVENTS ${JSON.stringify(evidence)}`)
-}
-
 const posterRetryTarget = '**/assets/images/concerts/thumbs/concert-20261006-fforever.*'
+const firstConcert = '/en/concerts/#concert-fforever-2026-10-06'
+
+function currentThumbnail(page: Page) {
+  return page.locator('.concert-rail-card[data-centered="true"] .concert-poster')
+}
 
 async function preparePosterRetry(page: Page) {
-  const initialResponse = deferred()
-  const retryResponse = deferred()
-  let acceptingRetry = false
-  const initialUrls: string[] = []
-  const retryUrls: string[] = []
-  await page.route(posterRetryTarget, async route => {
-    const url = route.request().url()
-    if (!acceptingRetry) {
-      initialUrls.push(url)
-      await initialResponse.promise
-      await route.fulfill({ status: 404, headers: { 'cache-control': 'no-store' } })
-      return
-    }
-    retryUrls.push(url)
-    await retryResponse.promise
-    await route.continue()
+  const thumbnails: string[] = []
+  const originals: string[] = []
+  let allowRetry = false
+  page.on('request', request => {
+    if (request.url().includes('/concerts/originals/')) originals.push(request.url())
   })
-  await page.goto('/en/concerts/')
-  const poster = page.locator('.concert-poster').first()
-  await poster.scrollIntoViewIfNeeded()
-  const initialSize = await poster.evaluate(element => ({ width: element.clientWidth, height: element.clientHeight }))
-  initialResponse.release()
-  const retry = poster.getByRole('button', { name: 'Retry image', exact: true })
+  await page.route(posterRetryTarget, async route => {
+    thumbnails.push(new URL(route.request().url()).pathname)
+    if (allowRetry) await route.continue()
+    else await route.fulfill({ status: 503, headers: { 'cache-control': 'no-store' } })
+  })
+  await page.goto(firstConcert)
+  const poster = currentThumbnail(page)
+  const caption = page.locator('.concert-current')
+  const retry = caption.getByRole('button', { name: 'Retry image', exact: true })
+  await expect(poster).toHaveAttribute('data-poster-state', 'error')
   await expect(retry).toBeVisible()
-  const failedImage = poster.locator('.poster-foreground')
-  await expect.poll(() => failedImage.evaluate(element => (element as HTMLImageElement).complete)).toBe(true)
-  await expect.poll(() => failedImage.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBe(0)
-  await expect(failedImage).toHaveAttribute('data-request-id', /^\d+$/)
-  const initialRequestId = Number(await failedImage.getAttribute('data-request-id'))
-  const failedLayer = await poster.locator('.poster-foreground-layer').elementHandle()
-  if (!failedLayer) throw new Error('The failed poster generation was not present')
-  const failedSize = await poster.evaluate(element => ({ width: element.clientWidth, height: element.clientHeight }))
-  expect(Math.abs(initialSize.width - failedSize.width)).toBeLessThanOrEqual(1)
-  expect(Math.abs(initialSize.height - failedSize.height)).toBeLessThanOrEqual(1)
-  await expect(poster.getByRole('link', { name: 'Open original image', exact: true })).toHaveAttribute('href', /\/assets\/images\/concerts\/originals\/[^/]+\.jpg$/)
-  expect(initialUrls.length).toBeGreaterThan(0)
-
-  return {
-    poster,
-    retry,
-    failedLayer,
-    initialSize,
-    initialRequestId,
-    initialUrls,
-    retryUrls,
-    allowRetry: () => { acceptingRetry = true },
-    releaseRetry: () => retryResponse.release()
-  }
-}
-
-async function activatePosterRetry(
-  scenario: Awaited<ReturnType<typeof preparePosterRetry>>,
-  page: Page,
-  activate: () => Promise<void>
-) {
-  await startPosterRetryEventCapture(page)
-  scenario.allowRetry()
-  try {
-    await activate()
-    await expect.poll(
-      () => scenario.retryUrls.length,
-      { message: 'Retry activation must issue a new target image request before its response is released' }
-    ).toBeGreaterThan(0)
-    await expect.poll(
-      () => scenario.failedLayer.evaluate(element => element.isConnected),
-      { message: 'Retry activation must replace the failed picture generation before image recovery' }
-    ).toBe(false)
-    await expect.poll(
-      () => scenario.poster.locator('.poster-foreground').getAttribute('data-request-id'),
-      { message: 'One retry activation must advance the image request generation exactly once' }
-    ).toBe(String(scenario.initialRequestId + 1))
-    await expect(scenario.poster).toHaveAttribute('data-poster-state', 'loading')
-    expect(scenario.retryUrls.every(url => scenario.initialUrls.includes(url))).toBe(true)
-    expect([...scenario.initialUrls, ...scenario.retryUrls].every(url => new URL(url).search === '')).toBe(true)
-    scenario.releaseRetry()
-    await expect(scenario.poster).toHaveAttribute('data-poster-state', 'ready')
-    await expect(scenario.poster.locator('.poster-foreground')).toHaveAttribute('data-request-id', String(scenario.initialRequestId + 1))
-    const readySize = await scenario.poster.evaluate(element => ({ width: element.clientWidth, height: element.clientHeight }))
-    expect(Math.abs(scenario.initialSize.width - readySize.width)).toBeLessThanOrEqual(1)
-    expect(Math.abs(scenario.initialSize.height - readySize.height)).toBeLessThanOrEqual(1)
-  } catch (error) {
-    try {
-      await attachPosterRetryEventCapture(page, scenario)
-    } catch {
-      // Preserve the activation or readiness failure if diagnostic attachment also fails.
-    }
-    throw error
-  } finally {
-    scenario.releaseRetry()
-    try {
-      await page.evaluate(() => {
-        const debugWindow = window as typeof window & { __posterRetryDebug?: { cleanup?: () => void } }
-        debugWindow.__posterRetryDebug?.cleanup?.()
-      })
-    } catch {
-      // The page may already be closed after an earlier browser failure.
-    }
-  }
+  return { poster, caption, retry, thumbnails, originals, allow: () => { allowRetry = true } }
 }
 
 test('slow poster shows only its delayed static placeholder and then becomes ready', async ({ page }) => {
@@ -321,17 +64,15 @@ test('slow poster shows only its delayed static placeholder and then becomes rea
   await page.clock.runFor(2)
   await expect(poster.locator('.poster-skeleton')).toBeVisible()
   const status = poster.getByRole('status')
-  const open = poster.locator('.poster-open')
   try {
     await expect(status).toHaveText('Loading poster')
     await expect(status).toHaveAttribute('aria-live', 'off')
-    await expect(open).toHaveAttribute('aria-describedby', /.+/)
-    expect(await open.getAttribute('aria-describedby')).toBe(await status.getAttribute('id'))
+    await expect(poster).toHaveAttribute('aria-busy', 'true')
   } finally { gate.release() }
   await expect(poster).toHaveAttribute('data-poster-state', 'ready')
   await expect(poster.locator('.poster-skeleton')).toHaveCount(0)
   await expect(status).toHaveCount(0)
-  await expect(open).not.toHaveAttribute('aria-describedby', /.+/)
+  await expect(poster).toHaveAttribute('aria-busy', 'false')
   await page.clock.fastForward(12001)
   await expect(poster).toHaveAttribute('data-poster-state', 'ready')
 })
@@ -373,10 +114,10 @@ test('poster source changes reject a previous image decode completion', async ({
   await gotoMediaFixture(page, 'view=poster')
   const poster = page.locator('.concert-poster')
   await expect.poll(() => page.evaluate(() => !!(globalThis as typeof globalThis & { __releasePosterDecode?: unknown }).__releasePosterDecode)).toBe(true)
-  const oldSource = await poster.locator('.poster-foreground').getAttribute('data-original-src')
+  const oldSource = await poster.locator('.poster-foreground').getAttribute('src')
   await page.getByRole('button', { name: 'Change poster', exact: true }).click()
   await expect(poster).toHaveAttribute('data-poster-state', 'ready')
-  await expect(poster.locator('.poster-foreground')).not.toHaveAttribute('data-original-src', oldSource!)
+  await expect(poster.locator('.poster-foreground')).not.toHaveAttribute('src', oldSource!)
   await page.evaluate(() => {
     const state = globalThis as typeof globalThis & { __releasePosterDecode?: () => void; __oldPosterImage?: HTMLImageElement }
     state.__releasePosterDecode?.()
@@ -391,9 +132,8 @@ test('native lazy poster fallback works without IntersectionObserver', async ({ 
   const originals: string[] = []
   page.on('request', request => { if (/\/assets\/images\/concerts\/originals\/[^/]+\.jpg$/.test(request.url())) originals.push(request.url()) })
   await gotoMediaFixture(page, 'view=rail&count=16')
-  const first = page.locator('.concert-poster').first()
-  await expect(first).toHaveAttribute('data-poster-state', 'ready')
-  await expect(page.locator('.concert-rail-card')).toHaveCount(16)
+  await expect(currentThumbnail(page)).toHaveAttribute('data-poster-state', 'ready')
+  await expect(page.locator('.concert-archive-occurrences').getByRole('listitem')).toHaveCount(16)
   expect(originals).toEqual([])
 })
 
@@ -415,29 +155,6 @@ test('a decoded poster remount becomes ready after a native cache warmup', async
   await expect(poster.locator('.poster-error')).toHaveCount(0)
 })
 
-test('rapid lightbox navigation rejects the previous pending image result', async ({ page }) => {
-  const gate = deferred()
-  await page.route('**/assets/images/concerts/originals/fixture-*.jpg', async route => {
-    if (route.request().url().endsWith('fixture-first.jpg')) await gate.promise
-    await route.fulfill({ path: resolve(process.cwd(), 'public/assets/images/concerts/originals/concert-20251108-kpl-finals.jpg') })
-  })
-  try {
-    await gotoMediaFixture(page, 'view=lightbox')
-    const dialog = page.getByRole('dialog')
-    await expect(dialog).toBeVisible()
-    await page.keyboard.press('ArrowRight')
-    await expect(dialog.locator('.lb-meta-index')).toHaveText('2 / 2')
-    await expect(dialog.locator('.lb-stage img')).toHaveClass(/loaded/)
-    gate.release()
-    await expect(dialog.locator('.lb-stage img')).toHaveAttribute('src', '/assets/images/concerts/originals/fixture-second.jpg')
-    await expect(dialog.locator('.lb-stage img')).toHaveClass(/loaded/)
-    await expect(dialog.getByRole('alert')).toHaveCount(0)
-    await page.keyboard.press('Escape')
-    await expect(dialog).toHaveCount(0)
-  } finally {
-    gate.release()
-  }
-})
 
 test('poster WebP failure falls back to a decoded JPEG exactly once', async ({ page }) => {
   const requests = new Map<string, number>()
@@ -446,8 +163,8 @@ test('poster WebP failure falls back to a decoded JPEG exactly once', async ({ p
     requests.set(url, (requests.get(url) ?? 0) + 1)
     await route.fulfill({ status: 404, headers: { 'cache-control': 'no-store' } })
   })
-  await page.goto('/en/concerts/')
-  const poster = page.locator('.concert-poster').first()
+  await page.goto(firstConcert)
+  const poster = currentThumbnail(page)
   await poster.scrollIntoViewIfNeeded()
   const image = poster.locator('.poster-foreground')
   await expect.poll(() => image.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
@@ -456,267 +173,69 @@ test('poster WebP failure falls back to a decoded JPEG exactly once', async ({ p
   await expect(poster).toHaveAttribute('data-poster-state', 'ready')
 })
 
-test('poster double failure preserves dimensions and retries the same URLs', async ({ page }) => {
-  const scenario = await preparePosterRetry(page)
-  await activatePosterRetry(scenario, page, () => scenario.retry.click())
-})
+for (const activation of ['mouse', 'Enter', 'Space', 'touch'] as const) {
+  test('poster retry preserves the caption focus and thumbnail bounds with ' + activation + ' @poster-retry', async ({ page }, testInfo) => {
+    test.skip(activation === 'touch' && testInfo.project.use.hasTouch !== true, 'Native touch requires a touch project')
+    const scenario = await preparePosterRetry(page)
+    const { poster, caption, retry, thumbnails, originals } = scenario
+    const size = await poster.evaluate(element => [element.clientWidth, element.clientHeight])
+    const previousRequest = Number(await poster.locator('img').getAttribute('data-request-id'))
+    const current = await caption.getAttribute('data-current-concert-id')
+    const initialThumbnails = [...new Set(thumbnails)]
+    expect(initialThumbnails).toHaveLength(2)
+    expect(initialThumbnails.every(path => path.includes('/thumbs/'))).toBe(true)
+    scenario.allow()
 
-test('poster retry keeps its pointer target while the rail moves during a trusted click', async ({ page }, testInfo) => {
-  test.skip(!['chromium', 'webkit-desktop'].includes(testInfo.project.name), 'Active rail scroll overlap is checked in desktop Chromium and WebKit')
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  const scenario = await preparePosterRetry(page)
-  await scenario.retry.scrollIntoViewIfNeeded()
-  await waitForStableDocumentScroll(page)
-  let initialScrollLeft = 0
-  let observedRailState: {
-    scrollLeft: number
-    time: number
-    hasPointerCapture: boolean
-  } | null = null
-  await scenario.retry.evaluate(button => {
-    button.addEventListener('pointerdown', () => { button.dataset.pointerdownActiveSnap = 'true' }, { once: true })
+    if (activation === 'mouse') await retry.click()
+    else if (activation === 'touch') await retry.tap()
+    else await retry.press(activation)
+    await expect(caption).toBeFocused()
+    await expect(caption).toHaveAttribute('data-current-concert-id', current!)
+    await expect(retry).toHaveCount(0)
+    await expect(poster).toHaveAttribute('data-poster-state', 'ready')
+    await expect(poster.locator('img')).toHaveAttribute('data-request-id', String(previousRequest + 1))
+    expect(await poster.evaluate(element => [element.clientWidth, element.clientHeight])).toEqual(size)
+    expect(thumbnails.slice(initialThumbnails.length).every(path => initialThumbnails.includes(path))).toBe(true)
+    expect(thumbnails.length).toBeGreaterThan(initialThumbnails.length)
+    await expect(page.locator('a[href*="/concerts/originals/"]')).toHaveCount(0)
+    expect(originals).toEqual([])
   })
-  await activatePosterRetry(scenario, page, async () => {
-    const rail = page.locator('#concert-archive-rail')
-    initialScrollLeft = await rail.evaluate(element => element.scrollLeft)
-    await scenario.retry.hover()
-    // The active rail snap can move the control between hover and press. Re-aim at
-    // its current box and press until the trusted pointerdown lands on the button.
-    let pressed = false
-    for (let attempt = 0; attempt < 5 && !pressed; attempt += 1) {
-      const retryBox = await scenario.retry.boundingBox()
-      if (!retryBox) throw new Error('Poster retry button is missing')
-      await page.mouse.move(retryBox.x + retryBox.width / 2, retryBox.y + retryBox.height / 2)
-      await page.mouse.down()
-      pressed = await scenario.retry
-        .evaluate((button) => button.dataset.pointerdownActiveSnap === 'true')
-        .catch(() => false)
-      if (!pressed) {
-        pressed = await expect.poll(
-          () => scenario.retry.evaluate((button) => button.dataset.pointerdownActiveSnap === 'true'),
-          { timeout: 300 }
-        ).toBe(true).then(() => true).catch(() => false)
-      }
-      if (!pressed) await page.mouse.up()
-    }
-    expect(pressed, 'the trusted press must land on the retry button').toBe(true)
-    try {
-      await page.mouse.wheel(120, 0)
-      await expect.poll(async () => {
-        observedRailState = await page.evaluate(() => {
-          const debug = (window as typeof window & { __posterRetryDebug?: { events: Array<Record<string, unknown>> } }).__posterRetryDebug
-          const pointerDown = debug?.events.find(event => event.type === 'pointerdown')
-          const pointerId = Number(pointerDown?.pointerId)
-          const retry = document.querySelector<HTMLButtonElement>('.concert-poster .poster-retry')
-          const rail = document.querySelector<HTMLElement>('#concert-archive-rail')
-          return {
-            scrollLeft: rail?.scrollLeft ?? Number.NaN,
-            time: performance.now(),
-            hasPointerCapture: Boolean(retry && Number.isFinite(pointerId) && retry.hasPointerCapture(pointerId))
-          }
-        })
-        return observedRailState.hasPointerCapture
-          && observedRailState.scrollLeft !== initialScrollLeft
-      },
-        { message: 'The rail position must change while pointer capture is held' }
-      ).toBe(true)
-    } finally {
-      await page.mouse.up()
-    }
+}
 
-    const events = await page.evaluate(() => {
-      const debug = (window as typeof window & { __posterRetryDebug?: { events: Array<Record<string, unknown>> } }).__posterRetryDebug
-      return debug?.events ?? []
-    })
-    const pointerEvents = events.filter(event => event.phase === 'capture' && ['pointerdown', 'pointerup', 'click'].includes(String(event.type)))
-    expect(pointerEvents.map(event => event.type)).toEqual(['pointerdown', 'pointerup', 'click'])
-    if (!observedRailState) throw new Error('The native wheel scroll position was not observed during the held click')
-    const pointerDownTime = Number(pointerEvents.find(event => event.type === 'pointerdown')?.time)
-    const pointerUpTime = Number(pointerEvents.find(event => event.type === 'pointerup')?.time)
-    expect(observedRailState.scrollLeft).not.toBe(initialScrollLeft)
-    expect(observedRailState.hasPointerCapture).toBe(true)
-    expect(observedRailState.time).toBeGreaterThan(pointerDownTime)
-    expect(observedRailState.time).toBeLessThan(pointerUpTime)
-    const pointerUp = pointerEvents.find(event => event.type === 'pointerup')
-    if (process.platform === 'linux' && testInfo.project.name === 'webkit-desktop') expect(pointerUp?.hitAtPoint).not.toBe('button.poster-retry')
-    expect(pointerEvents.every(event => event.target === 'button.poster-retry')).toBe(true)
-    expect(Math.max(...pointerEvents.map(event => Number(event.scrollY))) - Math.min(...pointerEvents.map(event => Number(event.scrollY)))).toBeLessThanOrEqual(1)
-  })
+test('poster retry rehomes keyboard focus when horizontal wheel input changes the selection @poster-retry', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.use.hasTouch === true, 'Horizontal wheel is covered on desktop')
+  const { caption, retry } = await preparePosterRetry(page)
+  const initial = await caption.getAttribute('data-current-concert-id')
+  await retry.focus()
+  await page.locator('.concert-archive-rail').hover()
+  await page.mouse.wheel(210, 0)
+  await expect(caption).not.toHaveAttribute('data-current-concert-id', initial!)
+  await expect(caption).toBeFocused()
+  await expect(retry).toHaveCount(0)
 })
 
-test('poster retry keeps its pointer target during vertical document scrolling', async ({ page }, testInfo) => {
-  test.skip(!['chromium', 'webkit-desktop'].includes(testInfo.project.name), 'Vertical document scroll activation is checked in desktop Chromium and WebKit')
-  const scenario = await preparePosterRetry(page)
-  await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', /^(ready|fallback)$/u)
-  await page.evaluate(() => document.fonts.ready)
-  await scenario.retry.scrollIntoViewIfNeeded()
-  await waitForStableDocumentScroll(page)
-
-  await activatePosterRetry(scenario, page, async () => {
-    await scenario.retry.hover()
-    await page.mouse.down()
-    try {
-      const press = await page.evaluate(() => {
-        const debug = (window as typeof window & { __posterRetryDebug?: { events: Array<Record<string, unknown>> } }).__posterRetryDebug
-        return debug?.events.find(event => event.phase === 'capture' && event.type === 'pointerdown')
-      })
-      expect(press).toMatchObject({ target: 'button.poster-retry', trusted: true })
-      const initialScrollY = await page.evaluate(() => window.scrollY)
-      await page.mouse.wheel(0, 120)
-      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(initialScrollY)
-    } finally {
-      await page.mouse.up()
-    }
-
-    const pointerUpTarget = await page.evaluate(() => {
-      const debug = (window as typeof window & { __posterRetryDebug?: { events: Array<Record<string, unknown>> } }).__posterRetryDebug
-      return debug?.events.find(event => event.phase === 'capture' && event.type === 'pointerup')?.target
-    })
-    expect(pointerUpTarget).toBe('button.poster-retry')
-  })
-})
-
-test('poster retry cancels a mouse press dragged outside without rail movement', async ({ page }) => {
-  const scenario = await preparePosterRetry(page)
-  await scenario.retry.scrollIntoViewIfNeeded()
-  await waitForStableDocumentScroll(page)
-  const rail = page.locator('#concert-archive-rail')
-  const initialScrollLeft = await rail.evaluate(element => element.scrollLeft)
-  const cancelTarget = page.getByRole('link', { name: 'Return home: Yance.' })
-
-  scenario.allowRetry()
-  await scenario.retry.hover()
-  await page.mouse.down()
-  try {
-    await cancelTarget.hover()
-  } finally {
-    await page.mouse.up()
-    scenario.releaseRetry()
-  }
-
-  await expect(scenario.poster).toHaveAttribute('data-poster-state', 'error')
-  expect(scenario.retryUrls).toHaveLength(0)
-  expect(await rail.evaluate(element => element.scrollLeft)).toBe(initialScrollLeft)
-})
-
-test('poster retry cancels a mouse press dragged outside after rail movement starts', async ({ page }, testInfo) => {
-  test.skip(!['chromium', 'webkit-desktop'].includes(testInfo.project.name), 'Active rail scroll overlap is checked in desktop Chromium and WebKit')
-  await page.emulateMedia({ reducedMotion: 'no-preference' })
-  const scenario = await preparePosterRetry(page)
-  await scenario.retry.scrollIntoViewIfNeeded()
-  await waitForStableDocumentScroll(page)
-  const rail = page.locator('#concert-archive-rail')
-  const initialScrollLeft = await rail.evaluate(element => element.scrollLeft)
-  const initialScrollY = await page.evaluate(() => window.scrollY)
-  const cancelTarget = page.locator('[data-rail-direction="next"]')
-
-  await scenario.retry.evaluate(button => {
-    button.addEventListener('pointerdown', event => console.info(`poster-retry-pointerdown-active-snap-cancel:${(event as PointerEvent).pointerId}`), { once: true })
-  })
-  const pointerDown = page.waitForEvent('console', {
-    predicate: message => message.text().startsWith('poster-retry-pointerdown-active-snap-cancel:'),
-    timeout: 1_000
-  })
-  scenario.allowRetry()
-  await scenario.retry.hover()
-  await page.mouse.down()
-  try {
-    const pointerId = Number((await pointerDown).text().split(':').pop())
-    expect(Number.isFinite(pointerId)).toBe(true)
-    await page.mouse.wheel(120, 0)
-    await expect.poll(async () => {
-      const state = await page.evaluate(id => {
-        const retry = document.querySelector<HTMLButtonElement>('.concert-poster .poster-retry')
-        const railElement = document.querySelector<HTMLElement>('#concert-archive-rail')
-        return {
-          hasPointerCapture: Boolean(retry && retry.hasPointerCapture(id)),
-          scrollLeft: railElement?.scrollLeft ?? Number.NaN
-        }
-      }, pointerId)
-      return state.hasPointerCapture && state.scrollLeft !== initialScrollLeft
-    }, {
-      message: 'The rail must move and activate pointer capture before the mouse is dragged out'
-    }).toBe(true)
-    await expect(cancelTarget).toBeInViewport()
-    const cancelBounds = await cancelTarget.boundingBox()
-    if (!cancelBounds) throw new Error('The poster error message must remain visible while the rail moves')
-    await page.mouse.move(cancelBounds.x + cancelBounds.width / 2, cancelBounds.y + cancelBounds.height / 2)
-  } finally {
-    await page.mouse.up()
-    scenario.releaseRetry()
-  }
-
-  await expect(scenario.poster).toHaveAttribute('data-poster-state', 'error')
-  expect(Math.abs(await page.evaluate(() => window.scrollY) - initialScrollY)).toBeLessThanOrEqual(1)
-  expect(await scenario.failedLayer.evaluate(element => element.isConnected)).toBe(true)
-  expect(scenario.retryUrls).toHaveLength(0)
-})
-
-test('poster retry supports keyboard Enter activation', async ({ page }) => {
-  const scenario = await preparePosterRetry(page)
-  await scenario.retry.focus()
-  await activatePosterRetry(scenario, page, () => page.keyboard.press('Enter'))
-})
-
-test('poster retry supports keyboard Space activation', async ({ page }) => {
-  const scenario = await preparePosterRetry(page)
-  await scenario.retry.focus()
-  await activatePosterRetry(scenario, page, () => page.keyboard.press('Space'))
-})
-
-test('poster retry supports touch activation', async ({ page }, testInfo) => {
-  test.skip(!testInfo.project.use.hasTouch, 'Touch activation is covered by mobile browser projects')
-  const scenario = await preparePosterRetry(page)
-  await activatePosterRetry(scenario, page, () => scenario.retry.tap())
-})
-
-test('poster deadline ignores a real late image load until the user retries', async ({ page }) => {
+test('poster deadline ignores a real late image load until the user retries @poster-retry', async ({ page }) => {
   await page.clock.install()
   const responseGate = deferred()
-  await page.route('**/assets/images/concerts/thumbs/*.webp', async route => {
+  await page.route(posterRetryTarget, async route => {
     const response = await route.fetch()
     await responseGate.promise
     await route.fulfill({ response })
   })
-  await page.goto('/en/concerts/', { waitUntil: 'domcontentloaded' })
-  const poster = page.locator('.concert-poster').first()
-  await poster.scrollIntoViewIfNeeded()
-  await expect(poster).toHaveAttribute('data-poster-state', 'loading')
-  await page.clock.fastForward(12001)
-  await expect(poster).toHaveAttribute('data-poster-state', 'error')
-  responseGate.release()
-  await expect.poll(() => poster.locator('.poster-foreground').evaluate(element => (element as HTMLImageElement).complete)).toBe(true)
-  await expect(poster).toHaveAttribute('data-poster-state', 'error')
-  await poster.getByRole('button', { name: 'Retry image', exact: true }).click()
-  await expect(poster).toHaveAttribute('data-poster-state', 'ready')
-})
-
-test('lightbox deadline keeps its caption and rejects a late result until retry', async ({ page }) => {
-  await page.clock.install()
-  const responseGate = deferred()
-  await page.route('**/assets/images/concerts/originals/*.jpg', async route => {
-    const response = await route.fetch()
-    await responseGate.promise
-    await route.fulfill({ response })
-  })
-  await page.goto('/en/concerts/')
-  await page.locator('.poster-open').first().click()
-  const lightbox = page.getByRole('dialog')
-  await expect(lightbox).toBeVisible()
-  const caption = await lightbox.locator('figcaption').textContent()
-  await page.clock.fastForward(10001)
-  await expect(lightbox.getByRole('alert')).toBeVisible()
-  responseGate.release()
-  await expect.poll(() => lightbox.locator('.lb-stage img').evaluate(element => (element as HTMLImageElement).complete)).toBe(true)
-  await expect(lightbox.getByRole('alert')).toBeVisible()
-  await lightbox.getByRole('button', { name: 'Retry', exact: true }).click()
-  await expect(lightbox.locator('.lb-stage img')).toHaveClass(/loaded/)
-  expect(await lightbox.locator('figcaption').textContent()).toBe(caption)
-  await expect(lightbox.getByRole('alert')).toHaveCount(0)
-  await expect(page.locator('.site-shell')).toHaveAttribute('inert', '')
-  await page.keyboard.press('Escape')
-  await expect(lightbox).toHaveCount(0)
-  await expect(page.locator('.poster-open').first()).toBeFocused()
+  try {
+    await page.goto(firstConcert, { waitUntil: 'domcontentloaded' })
+    const poster = currentThumbnail(page)
+    await expect(poster).toHaveAttribute('data-poster-state', 'loading')
+    await page.clock.fastForward(12001)
+    await expect(poster).toHaveAttribute('data-poster-state', 'error')
+    responseGate.release()
+    await expect.poll(() => poster.locator('.poster-foreground').evaluate(element => (element as HTMLImageElement).complete)).toBe(true)
+    await expect(poster).toHaveAttribute('data-poster-state', 'error')
+    await page.getByRole('button', { name: 'Retry image', exact: true }).click()
+    await expect(poster).toHaveAttribute('data-poster-state', 'ready')
+  } finally {
+    responseGate.release()
+  }
 })
 
 test('pre-rendered page content stays available while its chunk is delayed and fails', async ({ page }) => {
