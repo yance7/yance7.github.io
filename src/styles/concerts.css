@@ -56,6 +56,8 @@
 .concert-rail-controls button:disabled { cursor: not-allowed; opacity: .42; }
 
 .concert-archive-rail {
+  --concert-visible-steps: 6.3;
+  container-type: inline-size;
   position: relative;
   display: block;
   block-size: clamp(214px, 25vw, 315px);
@@ -73,12 +75,66 @@
 .concert-archive-occurrences { inset: 0 auto auto 2px; margin: 0; }
 .concert-archive-occurrences > li { position: absolute; inset: 0; overflow: hidden; }
 .concert-rail-track { position: absolute; inset: 0; pointer-events: none; }
+
+@property --poster-scale-x { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --poster-left-scale { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --poster-right-scale { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --poster-scale-y { syntax: '<number>'; inherits: false; initial-value: 1; }
+
 .concert-rail-card {
+  /* Distances use the current container width. A viewport resize requires no inline geometry update. */
+  --poster-offset: calc(var(--poster-step) / var(--concert-visible-steps));
+  --poster-distance: min(1, max(calc(2 * var(--poster-offset)), calc(-2 * var(--poster-offset))));
+  --poster-scale-x: calc(1 + .18 * var(--poster-distance) * var(--poster-distance));
+  --poster-half: calc(.41 * var(--poster-scale-x) / var(--concert-visible-steps));
+  --poster-left-edge: calc(2 * (var(--poster-offset) - var(--poster-half)));
+  --poster-right-edge: calc(2 * (var(--poster-offset) + var(--poster-half)));
+  --poster-left-distance: min(1, max(var(--poster-left-edge), calc(-1 * var(--poster-left-edge))));
+  --poster-right-distance: min(1, max(var(--poster-right-edge), calc(-1 * var(--poster-right-edge))));
+  --poster-left-scale: calc(1 + .30 * var(--poster-left-distance) * var(--poster-left-distance));
+  --poster-right-scale: calc(1 + .30 * var(--poster-right-distance) * var(--poster-right-distance));
+  --poster-scale-y: max(var(--poster-left-scale), var(--poster-right-scale));
+  --poster-left-inset: calc(50% * (1 - var(--poster-left-scale) / var(--poster-scale-y)));
+  --poster-right-inset: calc(50% * (1 - var(--poster-right-scale) / var(--poster-scale-y)));
+  --poster-corner-x: min(8%, 12px);
+  --poster-corner-y: min(6%, 12px);
+  --poster-slope: calc(.08 * (var(--poster-right-inset) - var(--poster-left-inset)));
   position: absolute;
-  inset: 50% auto auto 0;
-  width: var(--concert-poster-width);
+  inset: 50% auto auto 50%;
+  width: calc(82cqw / var(--concert-visible-steps));
   transform-origin: top left;
+  transform: translate3d(
+    calc(var(--poster-offset) * 100cqw - var(--poster-scale-x) * 50%),
+    calc(-50% * var(--poster-scale-y)), 0
+  ) scale(var(--poster-scale-x), var(--poster-scale-y));
+  clip-path: polygon(
+    var(--poster-corner-x) calc(var(--poster-left-inset) + var(--poster-slope)),
+    calc(100% - var(--poster-corner-x)) calc(var(--poster-right-inset) - var(--poster-slope)),
+    100% calc(var(--poster-right-inset) + var(--poster-corner-y)),
+    100% calc(100% - var(--poster-right-inset) - var(--poster-corner-y)),
+    calc(100% - var(--poster-corner-x)) calc(100% - var(--poster-right-inset) + var(--poster-slope)),
+    var(--poster-corner-x) calc(100% - var(--poster-left-inset) - var(--poster-slope)),
+    0 calc(100% - var(--poster-left-inset) - var(--poster-corner-y)),
+    0 calc(var(--poster-left-inset) + var(--poster-corner-y))
+  );
   transition-property: none;
+}
+
+@supports (clip-path: shape(from 0 0, line to 100% 100%, close)) {
+  .concert-rail-card {
+    clip-path: shape(
+      from var(--poster-corner-x) calc(var(--poster-left-inset) + var(--poster-slope)),
+      line to calc(100% - var(--poster-corner-x)) calc(var(--poster-right-inset) - var(--poster-slope)),
+      curve to 100% calc(var(--poster-right-inset) + var(--poster-corner-y)) with 100% var(--poster-right-inset),
+      line to 100% calc(100% - var(--poster-right-inset) - var(--poster-corner-y)),
+      curve to calc(100% - var(--poster-corner-x)) calc(100% - var(--poster-right-inset) + var(--poster-slope)) with 100% calc(100% - var(--poster-right-inset)),
+      line to var(--poster-corner-x) calc(100% - var(--poster-left-inset) - var(--poster-slope)),
+      curve to 0 calc(100% - var(--poster-left-inset) - var(--poster-corner-y)) with 0 calc(100% - var(--poster-left-inset)),
+      line to 0 calc(var(--poster-left-inset) + var(--poster-corner-y)),
+      curve to var(--poster-corner-x) calc(var(--poster-left-inset) + var(--poster-slope)) with 0 var(--poster-left-inset),
+      close
+    );
+  }
 }
 
 .concert-poster {
@@ -138,11 +194,11 @@
 .poster-retry > span { padding-inline: var(--space-3); }
 
 @container (max-width: 790px) {
-  .concert-archive-rail { block-size: max(200px, 43cqw); }
+  .concert-archive-rail { --concert-visible-steps: 3.65; block-size: max(200px, 43cqw); }
 }
 
 @container (max-width: 500px) {
-  .concert-archive-rail { block-size: 92cqw; }
+  .concert-archive-rail { --concert-visible-steps: 1.57; block-size: 92cqw; }
   .group-header {
     display: grid;
     grid-template-columns: minmax(0, max-content) minmax(0, 1fr) minmax(0, max-content);

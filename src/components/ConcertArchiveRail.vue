@@ -4,7 +4,6 @@ import type { Concert } from '../data/types'
 import type { ConcertLocaleCopy } from '../data/locales/types'
 import { isConcertUpcoming } from '../data/concerts'
 import { useLocale } from '../i18n'
-import { concertRailSize, projectConcertPoster, wrapConcertStep } from '../utils/concertRailProjection'
 import { decodeHashTarget } from '../utils/navigation'
 import ConcertPoster from './ConcertPoster.vue'
 
@@ -26,7 +25,8 @@ const dragging = ref(false)
 const inView = ref(false)
 const announcement = ref('')
 const posterSlots = shallowReactive(new Map<number, InstanceType<typeof ConcertPoster>>())
-const posterSize = computed(() => concertRailSize(trackWidth.value))
+const visibleSteps = ref(6.3)
+const stride = computed(() => trackWidth.value / visibleSteps.value)
 const activeStep = computed(() => Math.round(position.value))
 const current = computed(() => props.concerts.length ? props.concerts[wrapConcertStep(activeStep.value, props.concerts.length)] : undefined)
 const currentPoster = computed(() => posterSlots.get(activeStep.value))
@@ -34,16 +34,20 @@ const canMove = computed(() => props.concerts.length > 1)
 const allowAuto = computed(() => canMove.value && !reduced.value)
 const slots = computed(() => {
   if (!current.value || !trackWidth.value) return []
-  const { buffer, stride, posterWidth } = posterSize.value
+  const buffer = 5
   const steps = canMove.value
     ? Array.from({ length: buffer * 2 + 1 }, (_, index) => Math.floor(position.value) - buffer + index)
     : [0]
   return steps.map(step => ({
     step,
     concert: props.concerts[wrapConcertStep(step, props.concerts.length)]!,
-    style: projectConcertPoster(step - position.value, trackWidth.value, stride, posterWidth)
+    offset: step - position.value
   }))
 })
+
+function wrapConcertStep(step: number, length: number) {
+  return ((step % length) + length) % length
+}
 
 let intersection: IntersectionObserver | undefined
 let resize: ResizeObserver | undefined
@@ -60,6 +64,7 @@ let focusHeld = false
 let lastHashId: string | undefined
 let measuredScrollY = Number.NaN
 let measuredViewportHeight = 0
+let measuredViewportWidth = 0
 
 function statusFor(item: Concert) {
   return isConcertUpcoming(item, props.now) ? 'upcoming' : 'attended'
@@ -107,7 +112,9 @@ function advance(time: number) {
     return
   }
   // A compositor scroll can leave the stage before IntersectionObserver delivers the change.
-  if (window.scrollY !== measuredScrollY || window.innerHeight !== measuredViewportHeight) {
+  const resized = window.innerWidth !== measuredViewportWidth || window.innerHeight !== measuredViewportHeight
+  if (window.scrollY !== measuredScrollY || resized) {
+    if (resized) measure()
     measureViewport()
     if (!inView.value) {
       settleForPause()
@@ -130,7 +137,7 @@ function advance(time: number) {
     inertia *= decay
     if (Math.abs(inertia) < .06) inertia = 0
   } else {
-    position.value += 38 * elapsed / posterSize.value.stride
+    position.value += 38 * elapsed / stride.value
   }
   scheduleMotion()
 }
@@ -201,6 +208,8 @@ function onHashChange() {
 
 function onPointerDown(event: PointerEvent) {
   if (!canMove.value || !event.isPrimary || event.button !== 0) return
+  measure()
+  if (!stride.value) return
   destination = undefined
   inertia = 0
   pointer = {
@@ -232,11 +241,11 @@ function onPointerMove(event: PointerEvent) {
     }
     dragging.value = true
   }
-  const stride = posterSize.value.stride
+  const stepWidth = stride.value
   const elapsed = Math.max(8, event.timeStamp - pointer.time)
   if (event.cancelable) event.preventDefault()
-  position.value = pointer.initialPosition - dx / stride
-  pointer.velocity = Math.max(-8, Math.min(8, (pointer.x - event.clientX) * 1000 / (elapsed * stride)))
+  position.value = pointer.initialPosition - dx / stepWidth
+  pointer.velocity = Math.max(-8, Math.min(8, (pointer.x - event.clientX) * 1000 / (elapsed * stepWidth)))
   pointer.x = event.clientX
   pointer.time = event.timeStamp
 }
@@ -258,17 +267,20 @@ function onWheel(event: WheelEvent) {
   if (vertical && !event.shiftKey) return
   const delta = vertical ? event.deltaY : event.deltaX
   if (!delta) return
+  measure()
+  if (!stride.value) return
   if (event.cancelable) event.preventDefault()
   destination = undefined
   inertia = 0
   const units = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? trackWidth.value : 1
-  position.value += delta * units / posterSize.value.stride
+  position.value += delta * units / stride.value
   scheduleMotion()
 }
 
 function measureViewport() {
   measuredScrollY = window.scrollY
   measuredViewportHeight = window.innerHeight
+  measuredViewportWidth = window.innerWidth
   const rect = stage.value?.getBoundingClientRect()
   inView.value = !!rect && rect.bottom > 0 && rect.top < measuredViewportHeight && rect.width > 0
 }
@@ -284,18 +296,18 @@ function onScroll() {
   if (!inView.value || !intersection) checkViewport()
 }
 
-function measure(measured: number) {
+function measure() {
+  const element = stage.value
+  if (!element) return
+  const measured = element.clientWidth
   if (measured !== trackWidth.value) {
     trackWidth.value = measured
+    visibleSteps.value = Number(getComputedStyle(element).getPropertyValue('--concert-visible-steps')) || 6.3
     measuredScrollY = Number.NaN
     finishPointer()
   }
   if (!intersection) checkViewport()
   else scheduleMotion()
-}
-
-function onResize() {
-  measure(stage.value?.clientWidth ?? 0)
 }
 
 function syncReducedMotion() {
@@ -365,13 +377,11 @@ onMounted(() => {
   }
   window.addEventListener('scroll', onScroll, { passive: true })
   if (typeof ResizeObserver !== 'undefined') {
-    resize = new ResizeObserver(([entry]) => {
-      if (entry) measure(Math.round(entry.contentRect.width))
-    })
+    resize = new ResizeObserver(measure)
     resize.observe(element)
   }
-  window.addEventListener('resize', onResize)
-  onResize()
+  window.addEventListener('resize', measure)
+  measure()
   seekFromHash(window.location.hash || document.documentElement.dataset.initialHash || '')
   element.addEventListener('wheel', onWheel, { passive: false })
   window.addEventListener('pointerdown', onAdditionalPointer)
@@ -391,7 +401,7 @@ onBeforeUnmount(() => {
   motionPreference?.removeEventListener('change', syncReducedMotion)
   stage.value?.removeEventListener('wheel', onWheel)
   window.removeEventListener('scroll', onScroll)
-  window.removeEventListener('resize', onResize)
+  window.removeEventListener('resize', measure)
   window.removeEventListener('pointerdown', onAdditionalPointer)
   window.removeEventListener('pointermove', onPointerMove)
   window.removeEventListener('pointerup', finishPointer)
@@ -444,7 +454,6 @@ onBeforeUnmount(() => {
       :data-dragging="dragging"
       :data-movable="canMove"
       :data-native-cursor="canMove ? '' : undefined"
-      :style="{ '--concert-poster-width': posterSize.posterWidth + 'px' }"
       role="region"
       :aria-label="section.archive"
       @pointerdown="onPointerDown"
@@ -458,9 +467,13 @@ onBeforeUnmount(() => {
           :data-concert-slot="slot.step"
           :data-concert-id="slot.concert.id"
           :data-centered="slot.step === activeStep"
-          :style="slot.style"
+          :style="{ '--poster-step': slot.offset }"
         >
-          <ConcertPoster :ref="component => storePoster(slot.step, component)" :poster="slot.concert.poster" :eager="inView" />
+          <ConcertPoster
+            :ref="component => storePoster(slot.step, component)"
+            :poster="slot.concert.poster"
+            :eager="inView && Math.abs(slot.offset) < visibleSteps / 2 + 1.5"
+          />
         </div>
       </div>
     </div>

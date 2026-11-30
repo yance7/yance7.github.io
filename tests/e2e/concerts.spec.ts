@@ -31,11 +31,11 @@ test('the curved rail shows seven desktop posters with taller outer edges', asyn
     return [...element.querySelectorAll<HTMLElement>('.concert-rail-card')].flatMap(poster => {
       const area = poster.getBoundingClientRect()
       if (area.right <= viewport.left || area.left >= viewport.right) return []
-      // The curve control points mark the unconstrained upper-left and upper-right edges.
-      const top = [...getComputedStyle(poster).clipPath.matchAll(/Q\s+([\d.]+)[ ,]+([\d.]+)/g)]
-      const heightAt = (inset: number) => area.height * (1 - 2 * inset / poster.offsetHeight)
+      const style = getComputedStyle(poster)
+      const heightAt = (side: 'left' | 'right') => area.height
+        * Number(style.getPropertyValue(`--poster-${side}-scale`)) / Number(style.getPropertyValue('--poster-scale-y'))
       return [{ width: area.width, height: area.height,
-        left: heightAt(Number(top.at(-1)?.[2])), right: heightAt(Number(top[0]?.[2]))
+        left: heightAt('left'), right: heightAt('right')
       }]
     })
   })

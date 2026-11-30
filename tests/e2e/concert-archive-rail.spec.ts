@@ -408,6 +408,7 @@ test('automatic drift stops when hidden and respects a live reduced-motion chang
 test('concert hash keeps the real occurrence and centers it through resize @concert-lifecycle', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => {
+    window.addEventListener('resize', event => event.stopImmediatePropagation(), true)
     const NativeObserver = window.ResizeObserver
     window.ResizeObserver = class extends NativeObserver {
       constructor(callback: ResizeObserverCallback) {
