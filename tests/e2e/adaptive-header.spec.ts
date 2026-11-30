@@ -99,6 +99,12 @@ async function expectFloatingNavContrast(page: Page) {
   const selector = '.nav-rail :is(.nav-num, .nav-label)'
   const navText = header.locator(selector)
   await expect(navText.first()).toBeVisible()
+  await expect.poll(() => header.locator('.nav-rail').evaluate((element) =>
+    element.getAnimations({ subtree: true }).some((animation) =>
+      animation instanceof CSSTransition && animation.transitionProperty === 'color'
+        && (animation.pending || animation.playState === 'running')
+    )
+  )).toBe(false)
   // Keep the glass and the page behind it in the screenshot while clearing the text ink.
   const inkMask = await page.addStyleTag({ content: `${selector} { visibility: hidden !important }` })
   await expect(navText.first()).toHaveCSS('visibility', 'hidden')
@@ -111,10 +117,6 @@ async function expectFloatingNavContrast(page: Page) {
   const background = await page.screenshot({ clip, scale: 'css' }).finally(() => inkMask.evaluate((style) => {
     style.parentNode?.removeChild(style)
   }))
-  await expect.poll(() => header.evaluate((element) => element.getAnimations({ subtree: true }).some((animation) =>
-    animation instanceof CSSTransition && animation.transitionProperty === 'color'
-      && (animation.pending || animation.playState === 'running')
-  ))).toBe(false)
 
   const readings = await navText.evaluateAll(async (elements, encoded) => {
     const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0))
@@ -178,41 +180,45 @@ const contrastBackdrops = [
   { title: 'the light campus photo', route: '/en/', photo: { index: 1, label: 'Campus photo' } }
 ] as const
 
-for (const theme of ['light', 'dark'] as const) {
-  for (const backdrop of contrastBackdrops) {
-    test(`floating desktop navigation text meets AA contrast in ${theme} theme over ${backdrop.title}`, async ({ page }) => {
-      await page.setViewportSize({ width: 1440, height: 900 })
-      await page.addInitScript((selectedTheme) => localStorage.setItem('yance-theme', selectedTheme), theme)
-      // Freeze carousel auto-advance on the selected photo.
-      if ('photo' in backdrop) await page.emulateMedia({ reducedMotion: 'reduce' })
-      await page.goto(backdrop.route)
-      await waitForReady(page)
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+test.describe('floating desktop navigation contrast', () => {
+  // Sample the desktop glass at one device pixel per CSS pixel in every browser project.
+  test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
 
-      if ('photo' in backdrop) {
-        const { index, label } = backdrop.photo
-        const media = page.locator('.home-hero-slideshow__media')
-        await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', 'ready', { timeout: 10_000 })
-        await page.getByRole('group', { name: 'Homepage photo carousel' })
-          .getByRole('button', { name: new RegExp(`^Show photo ${index + 1} of \\d+: ${label}$`) }).click()
-        await expect(media).toHaveAttribute('data-current-index', String(index))
-        await expect(media).toHaveAttribute('data-transitioning', 'false')
-        await media.locator('.home-hero-slideshow__image--current').evaluate((image) => (image as HTMLImageElement).decode())
-        const photoTop = await media.evaluate((element) => Math.round(element.getBoundingClientRect().top + window.scrollY))
-        await scrollHeader(page, photoTop + 48)
-        await expect.poll(() => media.evaluate((element) => {
-          const photo = element.getBoundingClientRect()
-          const rail = document.querySelector('.nav-rail')!.getBoundingClientRect()
-          return photo.top <= rail.top && photo.bottom >= rail.bottom && photo.left <= rail.left && photo.right >= rail.right
-        })).toBe(true)
-      } else {
-        await scrollHeader(page, 260)
-      }
+  for (const theme of ['light', 'dark'] as const) {
+    for (const backdrop of contrastBackdrops) {
+      test(`floating desktop navigation text meets AA contrast in ${theme} theme over ${backdrop.title}`, async ({ page }) => {
+        await page.addInitScript((selectedTheme) => localStorage.setItem('yance-theme', selectedTheme), theme)
+        // Freeze carousel auto-advance on the selected photo.
+        if ('photo' in backdrop) await page.emulateMedia({ reducedMotion: 'reduce' })
+        await page.goto(backdrop.route)
+        await waitForReady(page)
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
 
-      await expectFloatingNavContrast(page)
-    })
+        if ('photo' in backdrop) {
+          const { index, label } = backdrop.photo
+          const media = page.locator('.home-hero-slideshow__media')
+          await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', 'ready', { timeout: 10_000 })
+          await page.getByRole('group', { name: 'Homepage photo carousel' })
+            .getByRole('button', { name: new RegExp(`^Show photo ${index + 1} of \\d+: ${label}$`) }).click()
+          await expect(media).toHaveAttribute('data-current-index', String(index))
+          await expect(media).toHaveAttribute('data-transitioning', 'false')
+          await media.locator('.home-hero-slideshow__image--current').evaluate((image) => (image as HTMLImageElement).decode())
+          const photoTop = await media.evaluate((element) => Math.round(element.getBoundingClientRect().top + window.scrollY))
+          await scrollHeader(page, photoTop + 48)
+          await expect.poll(() => media.evaluate((element) => {
+            const photo = element.getBoundingClientRect()
+            const rail = document.querySelector('.nav-rail')!.getBoundingClientRect()
+            return photo.top <= rail.top && photo.bottom >= rail.bottom && photo.left <= rail.left && photo.right >= rail.right
+          })).toBe(true)
+        } else {
+          await scrollHeader(page, 260)
+        }
+
+        await expectFloatingNavContrast(page)
+      })
+    }
   }
-}
+})
 
 test('floating header uses translucent glass, compact geometry, and stable brand spacing', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
