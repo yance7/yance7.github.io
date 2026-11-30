@@ -108,6 +108,154 @@ test('independent rapid pointer activations each strike once @wooden-fish-input'
   expect(evidence.starts).toHaveLength(supported ? 5 : 0)
 })
 
+interface FishStrikeSample {
+  duration: number
+  contactTime: number
+  contactHold: number
+  activeBefore: number
+  transformAtContact: string
+  transformAtContactEnd: string
+  transformAtRest: string
+}
+
+interface FishMotionWindow extends Window {
+  fishMotion: FishStrikeSample[]
+}
+
+async function observeFishMotion(page: Page) {
+  await page.addInitScript(() => {
+    const observations: FishStrikeSample[] = []
+    const observedWindow = window as unknown as FishMotionWindow
+    observedWindow.fishMotion = observations
+    const animate = Element.prototype.animate
+    Element.prototype.animate = function (frames, options) {
+      const mallet = this.classList.contains('wooden-fish-mallet')
+      const activeBefore = mallet ? this.getAnimations().length : 0
+      const animation = animate.call(this, frames, options)
+      if (mallet && animation.effect instanceof KeyframeEffect) {
+        const timeline = animation.effect.getKeyframes()
+        const duration = Number(animation.effect.getTiming().duration)
+        observations.push({
+          duration,
+          contactTime: duration * timeline[1]!.computedOffset,
+          contactHold: duration * (timeline[2]!.computedOffset - timeline[1]!.computedOffset),
+          activeBefore,
+          transformAtContact: String(timeline[1]!.transform),
+          transformAtContactEnd: String(timeline[2]!.transform),
+          transformAtRest: String(timeline[0]!.transform)
+        })
+      }
+      return animation
+    }
+  })
+}
+
+test('each activation starts a fresh wooden fish stroke without moving its focus box @wooden-fish-motion', async ({ page }, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await observeFishMotion(page)
+  await page.goto(route)
+  const { strike, mute, count } = instrument(page)
+  await mute.click()
+  await strike.focus()
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  const buttonBox = () => strike.evaluate(button => {
+    const { x, y, width, height } = button.getBoundingClientRect()
+    return { x: x + scrollX, y: y + scrollY, width, height }
+  })
+  const originalBox = await buttonBox()
+  const touch = testInfo.project.use.hasTouch === true
+  if (touch) await strike.tap()
+  else await strike.click()
+  await strike.focus()
+  for (let index = 0; index < 3; index++) await page.keyboard.press(index % 2 ? 'Space' : 'Enter')
+  await expect(count).toHaveText(/Strikes\s*4$/u)
+
+  const samples = await page.evaluate(() => (window as unknown as FishMotionWindow).fishMotion)
+  expect(samples).toHaveLength(4)
+  for (const hit of samples) {
+    expect(hit.activeBefore).toBe(0)
+    expect(hit.duration).toBeGreaterThanOrEqual(200)
+    expect(hit.duration).toBeLessThanOrEqual(280)
+    expect(hit.contactTime).toBeGreaterThan(0)
+    expect(hit.contactTime).toBeLessThanOrEqual(1000 / 60)
+    expect(hit.contactHold).toBeGreaterThanOrEqual(1000 / 60)
+    expect(hit.transformAtContactEnd).toBe(hit.transformAtContact)
+    expect(hit.transformAtContact).not.toBe(hit.transformAtRest)
+  }
+  await expect(strike).toBeFocused()
+  expect(await buttonBox()).toEqual(originalBox)
+  await expect(strike).toHaveAttribute('data-struck', 'false')
+})
+
+test('reduced motion settles the wooden fish and keeps muted activations usable @wooden-fish-motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await observeFishMotion(page)
+  await page.goto(route)
+  const { strike, mute, count } = instrument(page)
+  await mute.click()
+  await strike.click()
+  await expect(count).toHaveText(/Strikes\s*1$/u)
+  expect(await page.evaluate(() => (window as unknown as FishMotionWindow).fishMotion)).toHaveLength(1)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const art = strike.locator('.wooden-fish-art')
+  await expect.poll(() => art.evaluate(element => element.getAnimations({ subtree: true }).length)).toBe(0)
+  await expect(strike).toHaveAttribute('data-struck', 'false')
+  await strike.click()
+  await expect(count).toHaveText(/Strikes\s*2$/u)
+  expect(await page.evaluate(() => (window as unknown as FishMotionWindow).fishMotion)).toHaveLength(1)
+})
+
+for (const localePath of ['/others/', '/zh-hk/others/', '/en/others/']) {
+  test(localePath + ' keeps the fish body centered in its single column @wooden-fish-motion', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto(localePath)
+    const section = page.locator('#wooden-fish')
+    await expect(section.locator('.wooden-fish-strike')).toBeEnabled()
+    for (const size of [{ width: 1440, height: 900 }, { width: 1366, height: 640 }, { width: 390, height: 844 }, { width: 320, height: 720 }]) {
+      await page.setViewportSize(size)
+      const layout = await section.evaluate((root) => {
+        const rect = (selector: string) => root.querySelector(selector)!.getBoundingClientRect()
+        const region = root.getBoundingClientRect()
+        const card = rect('.wooden-fish-card')
+        const body = rect('.wooden-fish-body')
+        const title = rect('.wooden-fish-title')
+        const strike = rect('.wooden-fish-strike')
+        const controls = rect('.wooden-fish-controls')
+        const notice = rect('.wooden-fish-notice')
+        const centre = (bounds: DOMRect) => (bounds.left + bounds.right) / 2
+        return {
+          cardOffset: Math.abs(centre(card) - centre(region)),
+          bodyOffset: Math.abs(centre(body) - centre(region)),
+          column: title.bottom <= strike.top && strike.bottom <= controls.top && controls.bottom <= notice.top,
+          documentWidth: document.documentElement.scrollWidth
+        }
+      })
+      expect(layout.cardOffset).toBeLessThanOrEqual(1)
+      expect(layout.bodyOffset).toBeLessThanOrEqual(4)
+      expect(layout.column).toBe(true)
+      expect(layout.documentWidth).toBeLessThanOrEqual(size.width)
+    }
+  })
+}
+
+test('three-digit counts keep the fish in the same place on a narrow screen @wooden-fish-motion', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(route + '#wooden-fish')
+  const { strike, mute, count } = instrument(page)
+  const body = strike.locator('.wooden-fish-body')
+  await mute.click()
+  await strike.focus()
+  await page.evaluate(() => document.fonts.ready.then(() => undefined))
+  const originalBox = await body.boundingBox()
+  for (let hit = 0; hit < 100; hit++) await page.keyboard.press('Enter')
+  await expect(count).toHaveText(/Strikes\s*100$/u)
+  expect(await body.boundingBox()).toEqual(originalBox)
+  await expect(strike).toBeFocused()
+})
+
 test('mute keeps the count and suppresses sound until the next unmuted hit @wooden-fish-input', async ({ page }) => {
   await observeWoodenFishAudio(page)
   await page.goto(route)
