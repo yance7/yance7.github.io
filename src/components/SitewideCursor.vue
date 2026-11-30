@@ -110,15 +110,7 @@ function classifyTarget(target: Element | null): CursorContext | null {
 function isScrollbar(x: number, y: number, target: Element | null) {
   const root = document.documentElement
   if (x < 0 || y < 0 || x >= root.clientWidth || y >= root.clientHeight) return true
-  if (target === root && x >= root.clientWidth - OVERLAY_SCROLLBAR_EDGE && root.scrollHeight > root.clientHeight) return true
-  if (!(target instanceof HTMLElement) || !target.matches('[data-horizontal-scroll]') || target.scrollWidth <= target.clientWidth) return false
-
-  // Classic scrollbars have a measurable gutter. Overlay scrollbars can
-  // report the scroller itself as the target in its bottom padding.
-  const bounds = target.getBoundingClientRect()
-  const contentBottom = bounds.top + target.clientTop + target.clientHeight
-  const trackTop = contentBottom < bounds.bottom - 1 ? contentBottom : bounds.bottom - OVERLAY_SCROLLBAR_EDGE
-  return y >= trackTop && y < bounds.bottom
+  return target === root && x >= root.clientWidth - OVERLAY_SCROLLBAR_EDGE && root.scrollHeight > root.clientHeight
 }
 
 function updateFromPointer(x: number, y: number, target: Element | null) {

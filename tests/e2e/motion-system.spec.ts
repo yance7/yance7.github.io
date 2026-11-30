@@ -996,6 +996,62 @@ test('archive labels, credits and introduction stay readable during their entran
   expect(samples.every(item => item.opacity === '1' && item.distance >= 0 && item.distance <= 5)).toBe(true)
 })
 
+test('not-found page reason and return links are visible without an entrance @reading-motion', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/en/404.html')
+  await waitForHydration(page)
+  await expect(page.locator('.archive-hero--error .hero-title')).toHaveCSS('animation-name', 'none')
+  const reason = page.locator('.page-404 .hero-copy')
+  await expect(reason).toHaveCSS('opacity', '1')
+  await expect(reason).toBeInViewport()
+  await expect(page.getByText(await reason.textContent() ?? '', { exact: true })).toHaveCount(1)
+  const links = page.locator('.error-actions').getByRole('link')
+  for (const link of await links.all()) await expect(link).toBeInViewport()
+  await links.first().focus()
+  await expect(links.first()).toBeFocused()
+})
+
+test('the concert archive remains readable at its fragment when enhancement fails @reading-motion', async ({ page }) => {
+  const id = 'dengziqi-2024-08-25'
+  const route = '/en/concerts/#concert-' + id
+  await page.route(/\/assets\/vue\/ConcertsPage-[^/]+\.js$/u, request => request.abort('failed'))
+  await page.goto(route)
+  await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'error')
+  await expect(page.locator('.page-load-error')).toBeVisible()
+  const fallback = page.getByRole('list', { name: 'CONCERT ARCHIVE' })
+  await expect(fallback.getByRole('listitem')).toHaveCount(16)
+  await expect(fallback.locator('#concert-' + id)).toBeInViewport()
+  await expect(fallback.locator('#concert-' + id)).toContainText('I AM GLORIA')
+  await expect(page).toHaveURL(route)
+})
+
+test('a concert fragment stays in view after the skeleton is replaced by a load error @concert-fallback', async ({ page }) => {
+  const id = 'concert-fforever-2026-10-06'
+  const route = `/en/concerts/#${id}`
+  await page.setViewportSize({ width: 844, height: 390 })
+  let releaseChunk!: () => void
+  const chunkGate = new Promise<void>(resolve => { releaseChunk = resolve })
+  await page.route(/\/assets\/vue\/ConcertsPage-[^/]+\.js$/u, async request => {
+    await chunkGate
+    await request.abort('failed')
+  })
+
+  try {
+    await page.goto(route, { waitUntil: 'commit' })
+    await expect(page.locator('.page-content-skeleton')).toBeVisible()
+    await page.addStyleTag({ content: 'html { overflow-anchor: none; }' })
+  } finally {
+    releaseChunk()
+  }
+
+  await expect(page.getByRole('alert').filter({ hasText: 'PAGE LOAD ERROR' })).toBeVisible()
+  await expect(page.locator('.page-content-skeleton')).toHaveCount(0)
+  const target = page.getByRole('list', { name: 'CONCERT ARCHIVE' }).locator(`#${id}`)
+  await expect(target).toContainText('City of Stars')
+  await expect(target).toBeInViewport({ ratio: .95 })
+  await expect(page).toHaveURL(route)
+})
+
 async function skipToMainByKeyboard(page: Page, browserName: string) {
   const skipLink = page.getByRole('link', { name: 'Skip to main content' })
   // Playwright WebKit uses the default keyboard setting that skips links when tabbing.

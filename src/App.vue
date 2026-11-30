@@ -12,6 +12,7 @@ import { getPageLoader } from './pageLoaders'
 
 import SiteHeader from './components/SiteHeader.vue'
 import ArchiveHero from './components/ArchiveHero.vue'
+import ConcertArchiveFallback from './components/ConcertArchiveFallback.vue'
 import HomeHero from './components/HomeHero.vue'
 import SiteFooter from './components/SiteFooter.vue'
 import ScrollProgress from './components/ScrollProgress.vue'
@@ -379,9 +380,18 @@ async function loadPage() {
 }
 
 async function handlePageResolved() {
-  if (disposed || pageLoadState.value !== 'loading') return
+  if (disposed) return
   await nextTick()
-  if (disposed || pageLoadState.value !== 'loading') return
+  if (disposed) return
+  if (pageLoadState.value === 'error') {
+    if (page === 'concerts') {
+      // The error panel and fallback archive now share their final layout.
+      const id = decodeHashTarget(window.location.hash)
+      if (id?.startsWith('concert-')) document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'instant' })
+    }
+    return
+  }
+  if (pageLoadState.value !== 'loading') return
   scrollToHashTarget()
   pageLoadState.value = 'ready'
   const focusedLink = visibleConcertFooterLink
@@ -397,11 +407,6 @@ async function handlePageResolved() {
 useHomeScrollSnap(isHome, computed(() => pageLoadState.value === 'ready'))
 const isError = !page
 const meta = computed(() => getLocalizedPageMeta(locale.value, page ?? 'home'))
-
-const kicker = computed(() => (isError ? messages.value.error404.kicker : meta.value.kicker))
-const heroTitle = computed(() => (isError ? messages.value.error404.title : meta.value.title))
-const heroCopy = computed(() => (isError ? messages.value.error404.copy : meta.value.copy))
-const heroCredit = computed(() => (isError ? null : meta.value.credit ?? null))
 
 const currentPage = props.initialPage ?? (pageLoader ? defineAsyncComponent(loadPage) : NotFoundPage)
 </script>
@@ -425,13 +430,12 @@ const currentPage = props.initialPage ?? (pageLoader ? defineAsyncComponent(load
       />
 
       <ArchiveHero
-        v-else
+        v-else-if="!isError"
         :page="page ?? '404'"
-        :error="isError"
-        :kicker="kicker"
-        :heading="heroTitle"
-        :copy="heroCopy"
-        :credit="heroCredit"
+        :kicker="meta.kicker"
+        :heading="meta.title"
+        :copy="meta.copy"
+        :credit="meta.credit"
       />
 
       <component v-if="initialPage" :is="initialPage" />
@@ -440,6 +444,9 @@ const currentPage = props.initialPage ?? (pageLoader ? defineAsyncComponent(load
         <component :is="currentPage" />
         <template #fallback><PageContentSkeleton v-if="showPageSkeleton" /></template>
       </Suspense>
+      <section v-if="page === 'concerts' && pageLoadState === 'error'" class="content">
+        <ConcertArchiveFallback fragment-targets />
+      </section>
     </main>
 
     <SiteFooter v-if="page === 'concerts' || pageLoadState !== 'loading'" />

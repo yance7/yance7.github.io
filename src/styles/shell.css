@@ -377,8 +377,8 @@ html:not([data-js='true']) .startup-shell { display: none; }
 .shell-fallback .shell-fallback-credit i { color: var(--gold); font-style: normal; opacity: .75; }
 .shell-fallback .shell-fallback-credit cite { color: var(--gold); font-style: normal; }
 .shell-fallback-list { display: grid; gap: 12px; margin: 24px 0 0; padding: 0; list-style: none; }
-.shell-fallback-list li { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid var(--line-faint); font-family: var(--font-interface); }
-.shell-fallback-list time { color: var(--gold); font-family: var(--font-technical); font-size: var(--text-xs); }
+.shell-fallback-list li { display: grid; gap: 4px; padding: 12px 0; scroll-margin-top: var(--anchor-offset); border-top: 1px solid var(--line-faint); font-family: var(--font-interface); }
+.shell-fallback-list time { color: var(--gold-text); font-family: var(--font-technical); font-size: var(--text-xs); }
 .shell-fallback-list strong { color: var(--ink); font-weight: 600; }
 .shell-fallback-list span { color: var(--muted); font-size: var(--text-sm); }
 .shell-fallback nav { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 8px; }
