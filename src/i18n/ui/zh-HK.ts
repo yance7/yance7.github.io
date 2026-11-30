@@ -12,11 +12,10 @@ export const zhHKMessages = {
   home: { identity: '研究者 / 建構者 / 音樂聽眾', researchLabel: '研究', selectedWorkLabel: '精選作品', productLabel: '產品', researchToProduct: '研究 → 產品', exploreLabel: '探索', worldsDescription: '把探索、榮譽、研究、作品與音樂分別收進五間屋子。', beyondLabel: '實驗室之外', leadership: '領導力', selectedActivities: '精選活動' },
   research: { ...zhCNMessages.research, expandMethodology: '展開方法論', collapseMethodology: '收起方法論', question: '問題', hypothesis: '假設', method: '方法', prototype: '原型', result: '結果', next: '下一步', workbench: '研究工作台', toolsInRotation: '輪換中的工具', researchLoopActive: '研究循環進行中', questionToEvidenceToProduct: '問題 → 證據 → 產品', toolsCount: '工具', methodsLabel: '方法與技術棧' },
   honors: { filterLabel: '榮譽按賽事範圍篩選', all: '全部', international: '國際', national: '全國', regional: '省市級', sourceLabel: '來源', honorsUnit: '項榮譽' },
-  lightbox: { gallery: '演唱會海報大圖', close: '關閉燈箱', previous: '上一張', next: '下一張', position: (current, total) => `，第 ${current} 張，共 ${total} 張`, loading: '正在載入圖片', failed: '圖片載入失敗', retry: '重試', posterAlt: '海報', openArchive: '開啟檔案' },
   footer: { homeLabel: '返回首頁', contactsLabel: '聯絡方式', archive: '個人檔案 / 2026', identity: '研究者 / 建構者 / 音樂聽眾', email: '電郵', github: 'GitHub' },
   error404: { kicker: '訊號遺失', title: '這一頁走失了', copy: '你訪問的頁面不存在，或者已經被移走。返回主頁，重新選擇一間屋子走進去。', home: '返回首頁', research: '看看研究' },
   loadError: { loading: '正在載入頁面內容', title: '頁面暫時無法載入', copy: '目前頁面資源未完成載入，請重新載入後再試。', retry: '重新載入' },
-  poster: { loading: '正在載入海報', failed: '海報預覽暫不可用', retry: '重試圖片', original: '查看原圖' },
+  poster: { loading: '正在載入海報', failed: '海報預覽暫不可用', retry: '重試圖片' },
   empty: { honors: '這一分類暫時沒有記錄。', viewAll: '查看全部', works: '作品正在整理中，歡迎稍後回來看看。', concerts: '暫時還沒有演唱會記錄。', selectedWork: '精選內容正在整理中，可先瀏覽其他檔案。' },
   status: { active: '進行中', published: '已發表', completed: '已完成', deployed: '已部署', 'open-source': '開放原始碼', planned: '計劃中', archived: '已歸檔' },
   woodenFish: {

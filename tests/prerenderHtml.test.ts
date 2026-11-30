@@ -205,7 +205,7 @@ describe('route font CSS', () => {
     const messages = JSON.stringify(uiMessages['zh-CN'])
     const source = readFileSync(resolve(process.cwd(), 'scripts/prerender-pages.ts'), 'utf8')
 
-    expect(uiMessages['zh-CN'].lightbox.close).toContain('灯箱')
+    expect(uiMessages['zh-CN'].poster.retry).toContain('重试')
     expect(retainFontFacesForMarkup(interactive, '')).toBe('')
     expect(retainFontFacesForMarkup(interactive, messages)).toBe(interactive)
     expect(source).toContain('JSON.stringify(uiMessages[locale])')

@@ -118,12 +118,6 @@ export async function prepareMainForFullCapture(page: Page) {
     await expect(poster.locator('.poster-error, .poster-skeleton')).toHaveCount(0)
   }
 
-  const rail = page.locator('#concert-archive-rail')
-  if (await rail.count()) {
-    await rail.evaluate((element) => element.scrollTo({ left: 0, behavior: 'instant' }))
-    await expect.poll(() => rail.evaluate((element) => element.scrollLeft)).toBe(0)
-  }
-
   await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }))
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
   await expect(page.locator('.site-nav')).toHaveAttribute('data-header-state', 'resting')

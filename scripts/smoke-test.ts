@@ -87,7 +87,7 @@ function assertHtmlContract(path: string, locale: Locale, pageKey?: (typeof page
     assert(concerts.length > 0, `${path} 演唱会数据为空`)
     assert(noScript.includes(concerts[0]!.date), `${path} 降级正文缺少演出日期`)
     assert(noScript.includes(concerts[0]!.venue), `${path} 降级正文缺少演出场馆`)
-    assert(noScript.includes('/assets/images/concerts/originals/'), `${path} 降级正文缺少海报链接`)
+    assert(noScript.includes('/assets/images/concerts/thumbs/') && !noScript.includes('/assets/images/concerts/originals/'), `${path} 降级正文应使用缩略图`)
     for (const prefix of localePrefixes) {
       assert(noScript.includes(`href="${prefix}/concerts/"`), `${path} 降级正文缺少 ${prefix || '/'} 演唱会语言链接`)
     }

@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { htmlPageEntries, isPageKey, pageEntries, pageRegistry } from '../src/data/pageRegistry'
 import { getConcertState } from '../src/data/concerts'
-import { createImagePreloader, loadImage, type PreloadImage } from '../src/utils/imagePreload'
+import { loadImage, type PreloadImage } from '../src/utils/imagePreload'
 import { decodeHashTarget, retryAsync } from '../src/utils/navigation'
 import type { YanceButtonSize, YanceButtonVariant } from '../src/components/yanceButtonTypes'
 
@@ -230,54 +230,6 @@ describe('decoded image loading', () => {
     expect(await request).toBe(false)
     expect(image.src).toBe('/hero-01-640.webp')
     expect(image.srcset).toContain('1280w')
-  })
-})
-
-describe('image preloader', () => {
-  it('owns pending and loaded state so callers cannot omit deduplication state', async () => {
-    const images: PreloadImage[] = []
-    const preloader = createImagePreloader({
-      createImage: () => {
-        const image: PreloadImage = { src: '', decoding: 'auto', onload: null, onerror: null }
-        images.push(image)
-        return image
-      }
-    })
-
-    expect(preloader.preload('/poster.jpg')).toBe(true)
-    expect(preloader.preload('/poster.jpg')).toBe(false)
-    images[0]?.onerror?.(new Event('error'))
-    await Promise.resolve()
-    expect(preloader.preload('/poster.jpg')).toBe(true)
-    images[1]?.onload?.(new Event('load'))
-    await Promise.resolve()
-    expect(preloader.isLoaded('/poster.jpg')).toBe(true)
-    expect(preloader.preload('/poster.jpg')).toBe(false)
-  })
-
-  it('settles an image timeout and clears the pending request', async () => {
-    vi.useFakeTimers()
-    try {
-      const image: PreloadImage = { src: '', decoding: 'auto', onload: null, onerror: null }
-      const controller = createImagePreloader(
-        { createImage: () => image },
-        { timeoutMs: 20 }
-      )
-
-      expect(controller.preload('/slow-poster.jpg')).toBe(true)
-      expect(controller.isPending('/slow-poster.jpg')).toBe(true)
-      await vi.advanceTimersByTimeAsync(19)
-      expect(controller.isPending('/slow-poster.jpg')).toBe(true)
-
-      await vi.advanceTimersByTimeAsync(1)
-
-      expect(controller.isPending('/slow-poster.jpg')).toBe(false)
-      expect(controller.isLoaded('/slow-poster.jpg')).toBe(false)
-      expect(image.onload).toBeNull()
-      expect(image.onerror).toBeNull()
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })
 
@@ -507,18 +459,6 @@ describe('shared UI correction contracts', () => {
   })
 })
 
-describe('lightbox depth contracts', () => {
-  it('keeps metadata treatment single-layered and reserves stage space', () => {
-    const lightbox = readFileSync(resolve(process.cwd(), 'src/components/ImageLightbox.vue'), 'utf8')
-    const styles = readFileSync(resolve(process.cwd(), 'src/styles/components.css'), 'utf8')
-
-    expect(lightbox).not.toContain('lb-meta-blur')
-    expect(styles).not.toContain('lb-meta-blur')
-    expect(styles.match(/(?:^|\n)\s+backdrop-filter:\s*blur\(/g)).toHaveLength(1)
-    expect(styles).toContain('--lb-meta-reserve: 132px')
-    expect(styles).toContain('var(--lb-meta-reserve)')
-  })
-})
 
 describe('motion hierarchy contracts', () => {
   it('keeps theme controls immediate while deferring the full document restyle', () => {

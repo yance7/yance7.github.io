@@ -79,8 +79,7 @@ describe('Lighthouse quality matrix', () => {
       'theme-toggle',
       'mobile-menu',
       'honor-filter',
-      'lightbox-open',
-      'lightbox-close'
+      'concertRailInteractions'
     ]) {
       expect(runner).toContain(interaction)
     }
@@ -89,7 +88,8 @@ describe('Lighthouse quality matrix', () => {
     expect(runner).toContain("page: '/'")
     expect(runner).toContain("page: '/honors/'")
     expect(runner).toContain("page: '/concerts/'")
-    expect(runner).not.toContain('carousel-next')
+    expect(runner).toContain("['next', 'previous']")
+    expect(runner).toContain('data-rail-direction')
     expect(runner).toContain('process.env.PLAYWRIGHT_PORT')
   })
 })

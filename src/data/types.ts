@@ -11,7 +11,6 @@ type ProofType = 'paper' | 'source' | 'demo' | 'dataset' | 'experiment' | 'deplo
 export type HonorScope = 'international' | 'national' | 'regional' | 'pending'
 /** Filters cover the three verifiable scopes; pending records stay in "all". */
 export type HonorFilter = 'all' | Exclude<HonorScope, 'pending'>
-export type NonEmptyArray<T> = [T, ...T[]]
 export type { PageKey } from './pageRegistry.ts'
 import type { PageKey } from './pageRegistry.ts'
 import type { CitationSet } from './research-citations.ts'
@@ -128,7 +127,7 @@ export interface ConcertPoster {
   file: string
   width: number
   height: number
-  /** Focal point for the cropped thumbnail. The lightbox shows the original. */
+  /** Focal point for the cropped thumbnail. */
   cropPosition?: string
 }
 
@@ -185,16 +184,6 @@ export interface HeroCredit {
   release: string
 }
 
-export interface LightboxMeta {
-  artist: string
-  tour: string
-}
-
-export interface LightboxPayload {
-  images: NonEmptyArray<string>
-  index: number
-  meta?: LightboxMeta | null
-}
 
 export interface PageMeta {
   kicker: string

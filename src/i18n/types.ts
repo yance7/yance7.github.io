@@ -128,18 +128,6 @@ export interface UiMessages {
     sourceLabel: string
     honorsUnit: string
   }
-  lightbox: {
-    gallery: string
-    close: string
-    previous: string
-    next: string
-    position: (current: number, total: number) => string
-    loading: string
-    failed: string
-    retry: string
-    posterAlt: string
-    openArchive: string
-  }
   footer: {
     homeLabel: string
     contactsLabel: string
@@ -161,7 +149,7 @@ export interface UiMessages {
     copy: string
     retry: string
   }
-  poster: { loading: string; failed: string; retry: string; original: string }
+  poster: { loading: string; failed: string; retry: string }
   empty: { honors: string; viewAll: string; works: string; concerts: string; selectedWork: string }
   status: Record<string, string>
   woodenFish: WoodenFishCopy

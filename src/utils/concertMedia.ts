@@ -1,8 +1,5 @@
 import type { ConcertPoster } from '../data/types'
 
-export function originalImageUrl(name: string) {
-  return `/assets/images/concerts/originals/${name}`
-}
 
 export function thumbnailUrl(name: string) {
   return `/assets/images/concerts/thumbs/${name.replace(/\.[^.]+$/, '.webp')}`

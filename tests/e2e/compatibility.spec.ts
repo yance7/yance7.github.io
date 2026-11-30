@@ -115,8 +115,9 @@ test('coarse-pointer shared controls keep 44px touch targets', async ({ page }, 
   await closeButton.click()
 })
 
-test('compatibility menu, single-poster modal, and axe smoke remain usable', async ({ page }) => {
+test('compatibility menu, concert controls, and axe smoke remain usable', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   await page.locator('.menu-trigger').click()
   await expect(page.locator('.mobile-menu-overlay')).toBeVisible()
@@ -125,34 +126,24 @@ test('compatibility menu, single-poster modal, and axe smoke remain usable', asy
 
   await page.goto('/concerts/')
   await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'ready')
-  const poster = page.locator('.concert-poster').first()
-  await poster.scrollIntoViewIfNeeded()
-  await expect(poster.locator('xpath=..')).toHaveClass(/revealed/)
-  await page.locator('.concert-poster .poster-open').first().click()
-  await expect(page.locator('.lightbox')).toBeVisible()
-  await expect(page.locator('.lb-meta-index')).toHaveText('1 / 1')
-  await expect(page.locator('.lb-nav')).toHaveCount(0)
+  await page.getByRole('button', { name: '上一场' }).click()
+  await expect(page.locator('.concert-current')).toHaveAttribute('data-current-concert-id', 'dengziqi-2024-08-25')
   await expect(new AxeBuilder({ page }).analyze()).resolves.toMatchObject({ violations: [] })
-  await page.keyboard.press('Escape')
-  await expect(page.locator('.lightbox')).toHaveCount(0)
 })
 
-test('Firefox poster geometry stays stable while focused', async ({ page }, testInfo) => {
+test('Firefox keeps a paused poster centered as rail controls receive focus', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'firefox-desktop-smoke', 'Firefox-specific pointer geometry proof')
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/concerts/')
-
-  const poster = page.locator('.concert-poster').first()
-  await poster.scrollIntoViewIfNeeded()
-  await expect(poster.locator('xpath=..')).toHaveClass(/revealed/)
-  const before = await poster.boundingBox()
-  expect(before).not.toBeNull()
-  await poster.locator('.poster-open').focus()
-  const after = await poster.boundingBox()
-  expect(after).not.toBeNull()
-  expect(after!.x).toBeCloseTo(before!.x, 1)
-  expect(after!.width).toBeCloseTo(before!.width, 1)
-  expect(after!.height).toBeCloseTo(before!.height, 1)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/concerts/#concert-fforever-2026-10-06')
+  const poster = page.locator('[data-centered="true"] .concert-poster')
+  await expect(poster).toHaveAttribute('data-poster-state', 'ready')
+  const before = (await poster.boundingBox())!
+  await page.getByRole('button', { name: '上一场' }).focus()
+  const after = (await poster.boundingBox())!
+  expect(after.x).toBeCloseTo(before.x, 1)
+  expect(after.width).toBeCloseTo(before.width, 1)
+  expect(after.height).toBeCloseTo(before.height, 1)
 })
 
 test('mobile menu typography follows the light-theme semantic text tokens', async ({ page }) => {
@@ -192,16 +183,18 @@ test('mobile menu typography follows the light-theme semantic text tokens', asyn
 test('concert rail buttons follow shared control colors in both themes', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('yance-theme', 'light'))
   await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/concerts/')
   const next = page.locator('.concert-rail-controls button[data-rail-direction="next"]')
-  const matchesTheme = () => next.evaluate(button => {
+  await expect(next).toBeEnabled()
+  const matchesTheme = () => next.locator('span').evaluate(surface => {
     const probe = document.createElement('span')
     probe.style.backgroundColor = 'var(--control-bg)'
     probe.style.borderColor = 'var(--control-border)'
     probe.style.color = 'var(--ink)'
     document.body.append(probe)
     const expected = getComputedStyle(probe)
-    const actual = getComputedStyle(button)
+    const actual = getComputedStyle(surface)
     const matches = actual.backgroundColor === expected.backgroundColor
       && actual.borderColor === expected.borderColor
       && actual.color === expected.color
@@ -240,11 +233,10 @@ test('Android touch workflows survive portrait and landscape changes', async ({ 
   await expect(page.locator('.mobile-menu-overlay')).toBeVisible()
   await page.keyboard.press('Escape')
 
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/concerts/')
-  await page.locator('.concert-rail-card .poster-open').first().tap()
-  await expect(page.locator('.lightbox')).toBeVisible()
-  await page.locator('.lb-close').tap()
-  await expect(page.locator('.lightbox')).toHaveCount(0)
+  await page.getByRole('button', { name: '下一场' }).tap()
+  await expect(page.locator('.concert-current')).toHaveAttribute('data-current-concert-id', 'zhou-shen-2026-09-27')
   await page.setViewportSize({ width: 844, height: 390 })
   const geometry = await page.evaluate(() => ({
     bodyWidth: document.body.scrollWidth,

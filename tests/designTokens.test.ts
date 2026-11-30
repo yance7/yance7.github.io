@@ -119,7 +119,7 @@ describe('archive design tokens', () => {
     expect(components).not.toContain('padding: 4px 10px; border-radius: var(--radius-pill);')
     expect(components).toContain('border-radius: var(--radius-card); overflow: hidden;')
     expect(components).not.toContain('border-radius: var(--radius-lg); overflow: hidden;')
-    expect(concerts).toContain('padding: 9px 12px; border-radius: var(--radius-small);')
+    expect(concerts).toMatch(/\.concert-rail-controls button > span,\s*\.poster-retry > span\s*\{[^}]*border-radius: var\(--radius-pill\);/u)
     expect(components).not.toContain('padding: 9px 12px; border-radius: var(--radius-sm);')
     expect(shell).toContain('padding: 5px 12px 5px 6px; border-radius: var(--radius-pill);')
     expect(shell).not.toContain('padding: 5px 12px 5px 6px; border-radius: var(--radius-full);')

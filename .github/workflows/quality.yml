@@ -33,7 +33,7 @@ on:
         default: false
         type: boolean
       run_poster_retry_stress:
-        description: 'Run ten rounds of the poster retry during rail movement on Linux WebKit'
+        description: 'Run ten rounds of poster retry and stable caption focus on Linux WebKit'
         required: false
         default: false
         type: boolean
@@ -86,7 +86,7 @@ jobs:
       - name: Install WebKit
         run: npx playwright install --with-deps webkit
       - name: Run ten rounds of poster retry activation
-        run: npm run test:e2e -- tests/e2e/media-resilience.spec.ts --project=webkit-desktop --workers=1 --grep 'poster double failure|poster retry keeps its pointer target|poster retry cancels a mouse press dragged outside' --repeat-each=10 --retries=0
+        run: npm run test:e2e -- tests/e2e/media-resilience.spec.ts --project=webkit-desktop --workers=1 --grep '@poster-retry' --repeat-each=10 --retries=0
       - name: Upload poster retry evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -448,10 +448,10 @@ jobs:
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/chromium
         run: npm run test:e2e -- --project=chromium --workers=4 --retries=0
-      - name: Chromium poster retry active-snap stress
+      - name: Chromium poster retry and caption focus stress
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/chromium-poster-retry-stress
-        run: npm run test:e2e -- tests/e2e/media-resilience.spec.ts --project=chromium --workers=1 --grep 'poster retry keeps its pointer target' --repeat-each=10 --retries=0
+        run: npm run test:e2e -- tests/e2e/media-resilience.spec.ts --project=chromium --workers=1 --grep '@poster-retry' --repeat-each=10 --retries=0
       - *audit-evidence
 
   audit-webkit-desktop:
@@ -620,11 +620,10 @@ jobs:
       - name: WebKit concert archive preservation
         env:
           PLAYWRIGHT_OUTPUT_DIR: test-results/${{ matrix.project }}-concert-archive
-          MEDIA_STRESS_POINTER_CASE: ${{ matrix.project == 'webkit-desktop' && 'poster retry keeps its pointer target|' || '' }}
         run: |
           npm run test:e2e -- tests/e2e/concert-archive-rail.spec.ts tests/e2e/concert-archive-preservation.spec.ts tests/e2e/media-resilience.spec.ts --project=${{ matrix.project }} --workers=4 --retries=0
-          PLAYWRIGHT_OUTPUT_DIR=test-results/${{ matrix.project }}-concert-stress npm run test:e2e -- tests/e2e/concert-archive-rail.spec.ts --project=${{ matrix.project }} --workers=1 --grep 'edge centers|reduced-motion resize|fallback works|rapid button|buttons stay synchronized|language navigation|external rail movement' --repeat-each=10 --retries=0
-          PLAYWRIGHT_OUTPUT_DIR=test-results/${{ matrix.project }}-media-stress npm run test:e2e -- tests/e2e/media-resilience.spec.ts --project=${{ matrix.project }} --workers=1 --grep "slow poster|poster source changes|poster double failure|${MEDIA_STRESS_POINTER_CASE}poster deadline|rapid lightbox|page chunk errors|newer hash" --repeat-each=10 --retries=0
+          PLAYWRIGHT_OUTPUT_DIR=test-results/${{ matrix.project }}-concert-stress npm run test:e2e -- tests/e2e/concert-archive-rail.spec.ts --project=${{ matrix.project }} --workers=1 --grep '@concert-' --repeat-each=10 --retries=0
+          PLAYWRIGHT_OUTPUT_DIR=test-results/${{ matrix.project }}-media-stress npm run test:e2e -- tests/e2e/media-resilience.spec.ts --project=${{ matrix.project }} --workers=1 --grep 'slow poster|poster source changes|@poster-retry|page chunk errors|newer hash' --repeat-each=10 --retries=0
       - name: Upload quality artifacts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

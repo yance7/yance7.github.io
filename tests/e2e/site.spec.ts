@@ -510,8 +510,7 @@ test('signature surfaces track fine-pointer sheen without changing typography', 
   test.skip(testInfo.project.name !== 'chromium', 'Fine-pointer interaction is intentionally disabled on touch projects')
   const targets = [
     ['/', '.focus-card'],
-    ['/works/', '.showcase'],
-    ['/concerts/', '.concert-poster']
+    ['/works/', '.showcase']
   ] as const
 
   for (const [route, selector] of targets) {
@@ -592,16 +591,14 @@ test('works page remains accessible after loading', async ({ page }) => {
   await expectAccessible(page)
 })
 
-test('concert lightbox remains accessible after opening', async ({ page }) => {
+test('concert controls support keyboard navigation and axe after changing the active show', async ({ page }) => {
   await prepareMobileReducedMotion(page)
   await page.goto('/concerts/')
-  await page.locator('.poster-open').first().click()
-  await expect(page.locator('.lightbox')).toBeVisible()
-  await expect(page.locator('.lb-close')).toBeFocused()
+  const next = page.getByRole('button', { name: '下一场' })
+  await next.press('Enter')
+  await expect(next).toBeFocused()
+  await expect(page.locator('.concert-current')).toHaveAttribute('data-current-concert-id', 'zhou-shen-2026-09-27')
   await expectAccessible(page, { settle: false })
-  await page.locator('.lb-close').click()
-  await expect(page.locator('.lightbox')).toHaveCount(0)
-  await expect(page.locator('.poster-open').first()).toBeFocused()
 })
 
 test('rapid control clicks settle without duplicate or stale state', async ({ page }) => {
@@ -619,15 +616,6 @@ test('rapid control clicks settle without duplicate or stale state', async ({ pa
   await expect(details).not.toHaveAttribute('open')
   await expect(page.locator('.method-disclosure').first()).not.toHaveClass(/open/)
 
-  await page.goto('/concerts/')
-  const poster = page.locator('.concert-poster .poster-open').first()
-  for (let i = 0; i < 3; i += 1) {
-    await poster.click()
-    await expect(page.locator('.lightbox')).toHaveCount(1)
-    await expect(page.locator('.lb-meta-index')).toHaveText('1 / 1')
-    await page.locator('.lb-close').click()
-    await expect(page.locator('.lightbox')).toHaveCount(0)
-  }
 })
 
 test('Works wordmarks keep typography on hover', async ({ page }) => {

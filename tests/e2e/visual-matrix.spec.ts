@@ -66,13 +66,6 @@ async function installTheme(page: Page, selectedTheme: typeof themes[number]) {
   }, { fixedNow: FIXED_NOW, selectedTheme })
 }
 
-async function stabilizeVisualContext(page: Page) {
-  await page.locator('main#main img[loading="lazy"]').evaluateAll((images) => {
-    images.forEach((image) => {
-      (image as HTMLImageElement).loading = 'eager'
-    })
-  })
-}
 
 async function settlePage(page: Page) {
   await page.waitForLoadState('domcontentloaded')
@@ -201,18 +194,12 @@ async function settleStableConcertLayout(page: Page) {
 
 async function settleConcertVisualState(page: Page) {
   const rail = page.locator('#concert-archive-rail')
-  await expect.poll(() => rail.locator('.concert-rail-card').count()).toBeGreaterThan(0)
-  await rail.evaluate((element) => element.scrollTo({ left: 0, behavior: 'instant' }))
-  await expect.poll(() => page.locator('#concert-archive-rail').evaluate((rail) => rail.scrollLeft)).toBe(0)
+  await expect(page.locator('.concert-archive-shell')).toHaveAttribute('data-rail-ready', 'true')
+  await rail.locator('img[loading="lazy"]').evaluateAll(images => images.forEach(image => { (image as HTMLImageElement).loading = 'eager' }))
+  await expect.poll(() => rail.locator('.concert-poster').evaluateAll(elements =>
+    elements.length > 0 && elements.every(element => (element as HTMLElement).dataset.posterState === 'ready')
+  )).toBe(true)
   await settleStableConcertLayout(page)
-}
-
-async function expectLightboxGeometry(page: Page) {
-  const geometry = await page.evaluate(() => ({
-    imageBottom: document.querySelector<HTMLImageElement>('.lb-stage img')?.getBoundingClientRect().bottom ?? 0,
-    metadataTop: document.querySelector<HTMLElement>('.lb-meta-dock')?.getBoundingClientRect().top ?? 0
-  }))
-  expect(geometry.imageBottom, JSON.stringify(geometry)).toBeLessThanOrEqual(geometry.metadataTop - 12)
 }
 
 async function settleFloatingHeader(page: Page, route: 'research' | 'works') {
@@ -268,8 +255,9 @@ test('full-page capture rejects a decoded poster that ended in a terminal error'
   })
 
   try {
-    await page.goto('/en/concerts/', { waitUntil: 'domcontentloaded' })
-    const poster = page.locator('.concert-poster').first()
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto('/en/concerts/#concert-fforever-2026-10-06', { waitUntil: 'domcontentloaded' })
+    const poster = page.locator('[data-centered="true"] .concert-poster')
     await poster.scrollIntoViewIfNeeded()
     await expect(poster).toHaveAttribute('data-poster-state', 'loading')
     await page.clock.fastForward(12_001)
@@ -374,8 +362,9 @@ for (const route of routes) {
         if (viewport.name === 'desktop') test.setTimeout(60_000)
         await page.setViewportSize({ width: viewport.width, height: viewport.height })
         await installTheme(page, theme)
+        if (route === 'concerts') await page.emulateMedia({ reducedMotion: 'reduce' })
         await page.goto(route === 'index' ? '/' : `/${route}/`)
-        if (route === 'concerts') await stabilizeVisualContext(page)
+        if (route === 'concerts') await settleConcertVisualState(page)
         await settlePage(page)
         await resetPointerForVisualCapture(page)
         if (route === 'index') await settleHomeHero(page, true)
@@ -490,32 +479,23 @@ for (const viewport of viewports) {
 }
 
 for (const theme of themes) {
-  test(`captures ${theme} Lightbox landscape portrait and mobile states`, async ({ page }) => {
-    await installTheme(page, theme)
-    await page.setViewportSize({ width: 1440, height: 900 })
-    await page.goto('/concerts/')
-    await settlePage(page)
-
-    await page.locator('.concert-poster[data-poster-ratio="landscape"] .poster-open').first().click()
-    await expect(page.locator('.lb-stage img')).toHaveClass(/loaded/)
-    await expectLightboxGeometry(page)
-    await expect(page.locator('.lightbox')).toHaveScreenshot(`${theme}-lightbox-landscape.png`, componentScreenshotOptions)
-    await page.keyboard.press('Escape')
-    await expect(page.locator('.lightbox')).toHaveCount(0)
-
-    await page.locator('.concert-poster:not([data-poster-ratio="landscape"]) .poster-open').first().click()
-    await expect(page.locator('.lb-stage img')).toHaveClass(/loaded/)
-    await expectLightboxGeometry(page)
-    await expect(page.locator('.lightbox')).toHaveScreenshot(`${theme}-lightbox-portrait.png`, componentScreenshotOptions)
-    await page.keyboard.press('Escape')
-    await expect(page.locator('.lightbox')).toHaveCount(0)
-
-    await page.setViewportSize({ width: 390, height: 844 })
-    await page.locator('.concert-poster:not([data-poster-ratio="landscape"]) .poster-open').first().click()
-    await expect(page.locator('.lb-stage img')).toHaveClass(/loaded/)
-    await expectLightboxGeometry(page)
-    await expect(page.locator('.lightbox')).toHaveScreenshot(`${theme}-lightbox-mobile.png`, componentScreenshotOptions)
-  })
+  for (const state of [
+    { label: 'desktop', width: 1440, height: 900, id: 'fforever-2026-10-06' },
+    { label: 'desktop-landscape-crop', width: 1440, height: 900, id: 'kpl-2025-11-08' },
+    { label: 'mobile', width: 390, height: 844, id: 'fforever-2026-10-06' }
+  ]) {
+    test('captures ' + theme + ' ' + state.label + ' curved concert archive', async ({ page }) => {
+      await page.setViewportSize({ width: state.width, height: state.height })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await installTheme(page, theme)
+      await page.goto('/concerts/#concert-' + state.id)
+      await settlePage(page)
+      await settleConcertVisualState(page)
+      await expect(page.locator('.concert-current')).toHaveAttribute('data-current-concert-id', state.id)
+      await resetPointerForVisualCapture(page)
+      await expect(page.locator('.concert-archive-shell')).toHaveScreenshot(theme + '-concert-rail-' + state.label + '.png', componentScreenshotOptions)
+    })
+  }
 }
 
 for (const viewport of englishHomeViewports) {

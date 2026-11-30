@@ -3,14 +3,9 @@ import '../styles/concerts.css'
 import { computed } from 'vue'
 import { getLocalizedConcertSection, getLocalizedConcertState } from '../data/locales'
 import { useLocale } from '../i18n'
-import type { LightboxPayload } from '../data/types'
 import SectionHeading from '../components/SectionHeading.vue'
 import MetricStrip from '../components/MetricStrip.vue'
 import ConcertArchiveRail from '../components/ConcertArchiveRail.vue'
-
-const emit = defineEmits<{
-  'open-lightbox': [payload: LightboxPayload]
-}>()
 
 const { locale, messages } = useLocale()
 const concertState = computed(() => getLocalizedConcertState(locale.value, new Date()))
@@ -27,11 +22,6 @@ const concertMetrics = computed(() => [
 ])
 
 const archiveConcerts = computed(() => concertState.value.archive)
-
-function forwardLightbox(payload: LightboxPayload) {
-  emit('open-lightbox', payload)
-}
-
 </script>
 
 <template>
@@ -49,7 +39,7 @@ function forwardLightbox(payload: LightboxPayload) {
     </section>
 
     <section id="concert-archive" class="content concert-group">
-      <ConcertArchiveRail v-if="archiveConcerts.length" :concerts="archiveConcerts" :now="concertState.now" :section="section" @open-lightbox="forwardLightbox" />
+      <ConcertArchiveRail v-if="archiveConcerts.length" :concerts="archiveConcerts" :now="concertState.now" :section="section" />
       <p v-else class="archive-empty" role="status">{{ messages.empty.concerts }}</p>
     </section>
   </div>

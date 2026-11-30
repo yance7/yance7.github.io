@@ -174,7 +174,8 @@ test.describe('static page routes without JavaScript', () => {
       }
       if (route.marker === 'concerts') {
         expect(await fallback.locator('.noscript-concert-list li').count()).toBeGreaterThanOrEqual(10)
-        await expect(fallback.locator('.noscript-concert-list a[href^="/assets/images/concerts/originals/"]').first()).toBeVisible()
+        await expect(fallback.locator('.noscript-concert-list [id^="concert-"] img[src^="/assets/images/concerts/thumbs/"]').first()).toBeVisible()
+        await expect(fallback.locator('a[href*="/assets/images/concerts/originals/"]')).toHaveCount(0)
       }
       const hasHorizontalOverflow = await page.evaluate(() =>
         document.documentElement.scrollWidth > document.documentElement.clientWidth

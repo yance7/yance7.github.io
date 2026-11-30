@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import SiteFooter from '../components/SiteFooter.vue'
 import SiteHeader from '../components/SiteHeader.vue'
 import { buildLocalizedPageHref, useLocale } from '../i18n'
-import { getLocalizedConcerts, getLocalizedPageMeta } from '../data/locales'
+import { getLocalizedConcertState, getLocalizedPageMeta } from '../data/locales'
 import type { PageKey } from '../data/pageRegistry'
 import { quoteSongTitle } from '../utils/typography'
 
@@ -12,7 +12,7 @@ const { locale, messages } = useLocale()
 const isConcerts = computed(() => props.page === 'concerts')
 const concertsMeta = computed(() => getLocalizedPageMeta(locale.value, 'concerts'))
 const concerts = computed(() => isConcerts.value
-  ? [...getLocalizedConcerts(locale.value)].sort((left, right) => right.date.localeCompare(left.date))
+  ? getLocalizedConcertState(locale.value).archive
   : [])
 const homeHref = computed(() => buildLocalizedPageHref('home', locale.value))
 const researchHref = computed(() => buildLocalizedPageHref('research', locale.value))
@@ -38,11 +38,10 @@ const researchHref = computed(() => buildLocalizedPageHref('research', locale.va
         </p>
         <p>{{ concertsMeta.copy }}</p>
         <ul class="shell-fallback-list">
-          <li v-for="concert in concerts" :key="`${concert.date}-${concert.artist}`">
+          <li v-for="concert in concerts" :key="concert.id">
             <time :datetime="concert.date">{{ concert.date }}</time>
             <strong>{{ concert.artist }} — {{ concert.tour }}</strong>
             <span>{{ concert.venue }}</span>
-            <a :href="`/assets/images/concerts/originals/${concert.poster.file}`" target="_blank" rel="noopener noreferrer">{{ messages.poster.original }}</a>
           </li>
         </ul>
       </template>

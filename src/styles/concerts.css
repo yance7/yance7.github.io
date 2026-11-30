@@ -1,182 +1,245 @@
-/* ===== 演唱会 ===== */
 .concert-group { padding-bottom: 60px; transition-property: none; }
+.concert-archive-shell { position: relative; container-type: inline-size; }
+
 .group-header {
-  display: flex; align-items: baseline; gap: 12px var(--space-4); flex-wrap: wrap;
-  margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: baseline;
+  gap: 12px var(--space-4);
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
 }
-.group-year { font-family: var(--font-editorial); font-style: italic; font-size: 3rem; color: var(--gold); line-height: 1; }
+
+.group-year { font-family: var(--font-editorial); font-style: italic; font-size: 3rem; color: var(--gold-text); line-height: 1; }
 .group-mood { margin: 0; flex: 1; color: var(--muted); font-family: var(--font-prose); font-size: var(--text-sm); line-height: 1.7; min-width: 0; }
 .group-count { font-family: var(--font-technical); font-size: var(--type-meta-size); letter-spacing: var(--tracking-latin-wide); color: var(--dim); }
 
 .concert-rail-controls { display: flex; align-self: center; gap: 8px; margin-inline-start: auto; }
-.concert-rail-controls button {
-  display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
-  border: 1px solid var(--control-border); border-radius: 50%;
-  background: var(--control-bg); color: var(--ink); font-size: 14px;
+.concert-rail-controls button,
+.poster-retry {
+  display: grid;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.concert-rail-controls button > span,
+.poster-retry > span {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-pill);
+  background: var(--control-bg);
+  pointer-events: none;
   transition: color var(--dur-fast), border-color var(--dur-fast), background-color var(--dur-fast), transform var(--dur-fast) var(--ease-spring);
 }
+
 @media (hover: hover) and (pointer: fine) {
-  :where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .concert-rail-controls button:where(:not(:disabled):not([aria-disabled='true'])):hover {
-    border-color: var(--gold); background: var(--control-hover); color: var(--gold); transform: translateY(var(--motion-control-lift));
+  :where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) :is(.concert-rail-controls button, .poster-retry):where(:not(:disabled)):hover > span {
+    border-color: var(--gold-text);
+    background: var(--control-hover);
+    color: var(--gold-text);
+    transform: translateY(var(--motion-control-lift));
   }
 }
-.concert-rail-controls button:where(:not(:disabled):not([aria-disabled='true'])):active { color: var(--gold); transform: translateY(1px) scale(var(--motion-press-scale)); }
-.concert-rail-controls button:focus-visible { outline-color: var(--focus); box-shadow: var(--focus-ring); }
-.concert-rail-controls button:disabled { cursor: not-allowed; opacity: .38; transform: none; }
+
+:is(.concert-rail-controls button, .poster-retry):not(:disabled):active { transform: none; }
+:is(.concert-rail-controls button, .poster-retry):where(:not(:disabled)):active > span { color: var(--gold-text); transform: translateY(1px) scale(var(--motion-press-scale)); }
+:is(.concert-rail-controls button, .poster-retry):focus-visible { border-radius: 0; outline: none; box-shadow: none; }
+:is(.concert-rail-controls button, .poster-retry):focus-visible > span,
+.concert-current:focus-visible { outline: 2px solid var(--focus); box-shadow: var(--focus-ring); }
+.concert-rail-controls button:disabled { cursor: not-allowed; opacity: .42; }
+
 .concert-archive-rail {
-  transition-property: none;
-  position: relative; overflow-x: auto; overflow-y: hidden; padding: 4px 0 20px;
-  scroll-behavior: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 3px;
-  overscroll-behavior-x: contain; scrollbar-color: var(--gold) var(--surface); touch-action: auto;
+  --concert-visible-steps: 6.3;
+  container-type: inline-size;
+  position: relative;
+  display: block;
+  block-size: clamp(214px, 25vw, 315px);
+  block-size: max(214px, 26cqw);
+  overflow: hidden;
+  overflow: clip;
+  isolation: isolate;
+  border-radius: var(--radius-card);
+  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
 }
-.concert-rail-track { display: flex; align-items: stretch; gap: var(--space-4); width: max-content; min-width: 100%; padding-inline: 3px; transition-property: none; }
+
+.concert-archive-rail[data-movable='true'] { cursor: grab; user-select: none; }
+.concert-archive-rail[data-dragging='true'] { cursor: grabbing; }
+.concert-archive-occurrences { inset: 0 auto auto 2px; margin: 0; }
+.concert-archive-occurrences > li { position: absolute; inset: 0; overflow: hidden; }
+.concert-rail-track { position: absolute; inset: 0; pointer-events: none; }
+
+@property --poster-scale-x { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --poster-left-scale { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --poster-right-scale { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --poster-scale-y { syntax: '<number>'; inherits: false; initial-value: 1; }
+
 .concert-rail-card {
-  flex: 0 0 auto; width: clamp(252px, 29vw, 370px); min-width: 0; display: grid; gap: 12px;
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-columns: minmax(0, 1fr);
-  padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-small);
-  background: var(--surface); scroll-snap-align: center; scroll-snap-stop: normal;
-  transition: transform var(--dur-fast) var(--ease-spring), border-color var(--dur-fast);
+  /* Distances use the current container width. A viewport resize requires no inline geometry update. */
+  --poster-offset: calc(var(--poster-step) / var(--concert-visible-steps));
+  --poster-distance: min(1, max(calc(2 * var(--poster-offset)), calc(-2 * var(--poster-offset))));
+  --poster-scale-x: calc(1 + .18 * var(--poster-distance) * var(--poster-distance));
+  --poster-half: calc(.41 * var(--poster-scale-x) / var(--concert-visible-steps));
+  --poster-left-edge: calc(2 * (var(--poster-offset) - var(--poster-half)));
+  --poster-right-edge: calc(2 * (var(--poster-offset) + var(--poster-half)));
+  --poster-left-distance: min(1, max(var(--poster-left-edge), calc(-1 * var(--poster-left-edge))));
+  --poster-right-distance: min(1, max(var(--poster-right-edge), calc(-1 * var(--poster-right-edge))));
+  --poster-left-scale: calc(1 + .30 * var(--poster-left-distance) * var(--poster-left-distance));
+  --poster-right-scale: calc(1 + .30 * var(--poster-right-distance) * var(--poster-right-distance));
+  --poster-scale-y: max(var(--poster-left-scale), var(--poster-right-scale));
+  --poster-left-inset: calc(50% * (1 - var(--poster-left-scale) / var(--poster-scale-y)));
+  --poster-right-inset: calc(50% * (1 - var(--poster-right-scale) / var(--poster-scale-y)));
+  --poster-corner-x: min(8%, 12px);
+  --poster-corner-y: min(6%, 12px);
+  --poster-slope: calc(.08 * (var(--poster-right-inset) - var(--poster-left-inset)));
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: calc(82cqw / var(--concert-visible-steps));
+  transform-origin: top left;
+  transform: translate3d(
+    calc(var(--poster-offset) * 100cqw - var(--poster-scale-x) * 50%),
+    calc(-50% * var(--poster-scale-y)), 0
+  ) scale(var(--poster-scale-x), var(--poster-scale-y));
+  clip-path: polygon(
+    var(--poster-corner-x) calc(var(--poster-left-inset) + var(--poster-slope)),
+    calc(100% - var(--poster-corner-x)) calc(var(--poster-right-inset) - var(--poster-slope)),
+    100% calc(var(--poster-right-inset) + var(--poster-corner-y)),
+    100% calc(100% - var(--poster-right-inset) - var(--poster-corner-y)),
+    calc(100% - var(--poster-corner-x)) calc(100% - var(--poster-right-inset) + var(--poster-slope)),
+    var(--poster-corner-x) calc(100% - var(--poster-left-inset) - var(--poster-slope)),
+    0 calc(100% - var(--poster-left-inset) - var(--poster-corner-y)),
+    0 calc(var(--poster-left-inset) + var(--poster-corner-y))
+  );
+  transition-property: none;
 }
-.concert-rail-card:first-child { scroll-snap-align: start; }
-.concert-rail-card:last-child { scroll-snap-align: end; }
-.concert-rail-card .concert-poster { width: 100%; max-width: none; align-self: start; }
-.concert-rail-card-info { display: grid; grid-template-columns: auto 1fr; gap: var(--space-3); align-items: start; align-content: start; }
-.concert-rail-card-info .concert-info { min-width: 0; overflow-wrap: anywhere; }
-.concert-rail-card-info .concert-date { padding-top: 2px; }
-.concert-rail-card-info .concert-date span { margin-top: 9px; }
-.concert-rail-card-info .concert-info h3 { margin-top: 8px; font-size: clamp(1.45rem, 2.1vw, 2.15rem); }
-.concert-rail-card-info .concert-info p { font-size: 1rem; }
-.concert-rail-card[data-concert-status='attended'] .concert-status { color: var(--aqua); }
-.concert-rail-card[data-concert-status='upcoming'] .concert-status { color: var(--gold); }
 
-.concert-date { font-family: var(--font-technical); font-size: var(--type-meta-size); letter-spacing: .1em; color: var(--gold); }
-.concert-date span { display: block; width: 34px; height: 1px; margin-top: 12px; background: var(--gold); }
+@supports (clip-path: shape(from 0 0, line to 100% 100%, close)) {
+  .concert-rail-card {
+    clip-path: shape(
+      from var(--poster-corner-x) calc(var(--poster-left-inset) + var(--poster-slope)),
+      line to calc(100% - var(--poster-corner-x)) calc(var(--poster-right-inset) - var(--poster-slope)),
+      curve to 100% calc(var(--poster-right-inset) + var(--poster-corner-y)) with 100% var(--poster-right-inset),
+      line to 100% calc(100% - var(--poster-right-inset) - var(--poster-corner-y)),
+      curve to calc(100% - var(--poster-corner-x)) calc(100% - var(--poster-right-inset) + var(--poster-slope)) with 100% calc(100% - var(--poster-right-inset)),
+      line to var(--poster-corner-x) calc(100% - var(--poster-left-inset) - var(--poster-slope)),
+      curve to 0 calc(100% - var(--poster-left-inset) - var(--poster-corner-y)) with 0 calc(100% - var(--poster-left-inset)),
+      line to 0 calc(var(--poster-left-inset) + var(--poster-corner-y)),
+      curve to var(--poster-corner-x) calc(var(--poster-left-inset) + var(--poster-slope)) with 0 var(--poster-left-inset),
+      close
+    );
+  }
+}
+
 .concert-poster {
-  position: relative; aspect-ratio: 3 / 4; overflow: hidden; isolation: isolate;
-  background: var(--surface-strong); border: 1px solid var(--line);
-  border-radius: var(--radius-large);
-  transition: border-color var(--dur-fast) var(--ease-apple);
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: clamp(7px, 1.25vw, 15px);
+  background: var(--surface-strong);
+  box-shadow: var(--shadow-1);
 }
-.concert-poster::after {
-  content: '';
-  position: absolute; inset: 0; z-index: 2;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 1px var(--media-outline);
-  pointer-events: none;
-}
-.poster-open {
-  position: absolute; inset: 0; z-index: 1; display: block; width: 100%; height: 100%;
-  appearance: none; padding: 0; border: 0; border-radius: inherit;
-  background: transparent; color: inherit; font: inherit; text-align: left;
-  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--ty, 0px));
-  transition: transform 220ms var(--ease-apple);
-}
-.poster-open:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px; box-shadow: inset 0 0 0 4px var(--bg); }
-.poster-foreground-layer { position: absolute; inset: 0; display: block; width: 100%; height: 100%; pointer-events: none; }
-.poster-foreground {
-  position: absolute; inset: 0; display: block; width: 100%; height: 100%;
-  object-fit: cover; cursor: pointer;
-  transition: transform var(--dur-fast) var(--ease-apple);
-}
-.poster-fade-enter-active,
-.poster-fade-leave-active {
-  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
-}
-.poster-fade-enter-from,
-.poster-fade-leave-to {
-  opacity: 0;
-  transform: scale(var(--motion-press-scale));
-}
-.poster-hint {
-    position: absolute; left: 12px; top: 12px; z-index: 2;
-  display: flex; align-items: center; justify-content: space-between;
-  pointer-events: none;
-  padding: 9px 12px; border-radius: var(--radius-small);
-  background: var(--media-overlay-bg-strong); backdrop-filter: blur(8px);
-  color: var(--media-overlay-ink);
-  font-family: var(--font-technical); font-size: var(--type-meta-size); letter-spacing: .16em;
-  opacity: 0; transform: translateY(8px);
-  transition: opacity var(--dur-fast), transform var(--dur-fast) var(--ease-apple);
-}
-.poster-hint b { color: var(--gold); font-size: 14px; }
-@media (hover: hover) and (pointer: fine) {
-  :where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .concert-rail-card:hover { border-color: var(--gold); }
-  :where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .concert-poster:hover {
-    --ty: -2px;
-    border-color: var(--gold);
-  }
-  :where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .concert-poster:hover .poster-foreground { transform: scale(var(--motion-media-scale)); filter: saturate(1.04); }
-  :where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .concert-poster:hover .poster-hint { opacity: 1; transform: none; }
-}
-.concert-poster .poster-open:active .poster-foreground { filter: brightness(.95); }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .poster-hint {
-    background: var(--media-overlay-bg-strong);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-}
-@media (forced-colors: active) {
-  .poster-hint {
-    background: Canvas;
-    border: 1px solid CanvasText;
-    color: CanvasText;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
-}
-.concert-info > span { display: block; font-family: var(--font-technical); font-size: var(--type-meta-size); letter-spacing: var(--tracking-latin-wide); color: var(--aqua); text-transform: uppercase; }
-.concert-info .concert-status.upcoming { color: var(--gold); }
-.concert-info .concert-venue { margin-top: 5px; color: var(--dim); font-family: var(--font-technical); font-size: var(--type-meta-size); letter-spacing: .08em; }
-.concert-info h3 { margin: 12px 0 7px; font-family: var(--font-editorial); font-size: clamp(1.7rem, 2.7vw, 2.8rem); font-weight: 430; }
-.concert-info p { margin: 0; color: var(--muted); font-size: 1.08rem; }
 
+.poster-foreground-layer,
+.poster-foreground,
+.poster-skeleton,
+.poster-error { position: absolute; inset: 0; width: 100%; height: 100%; }
+.poster-foreground { display: block; object-fit: cover; }
+.concert-poster:not([data-poster-state='ready']) .poster-foreground { opacity: 0; }
+.poster-skeleton { background: linear-gradient(125deg, var(--surface), var(--surface-strong)); }
+.poster-error { background: var(--surface); }
 
+.concert-current {
+  min-inline-size: 0;
+  margin: var(--space-4) auto 0;
+  padding: var(--space-4) clamp(var(--space-4), 3vw, var(--space-6));
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--surface-strong);
+  box-shadow: var(--surface-highlight);
+}
 
-/* ===== 现场页面级响应式补丁 ===== */
-@media (max-width: 640px) {
+.concert-current-copy {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) minmax(0, max-content);
+  align-items: start;
+  gap: var(--space-3) clamp(var(--space-3), 4vw, var(--space-7));
+  min-block-size: 4.1rem;
+}
+
+.concert-date,
+.concert-current-venue {
+  font-family: var(--font-technical);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.concert-current-venue { display: grid; justify-items: end; gap: var(--space-1); text-align: end; }
+.concert-venue { min-inline-size: 0; overflow-wrap: anywhere; }
+.concert-status { color: var(--aqua-text); font-size: var(--type-meta-size); letter-spacing: .08em; }
+.concert-status.upcoming { color: var(--gold-text); }
+.concert-info { overflow-wrap: anywhere; }
+.concert-info h3 { margin: -3px 0 3px; font-family: var(--font-editorial); font-size: clamp(1.45rem, 2.1vw, 2.15rem); font-weight: 450; line-height: 1.17; }
+.concert-info p { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+
+.concert-poster-recovery { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin-block-start: var(--space-2); }
+.concert-poster-recovery p { margin: 0; color: var(--muted); font-size: var(--text-sm); }
+.poster-retry > span { padding-inline: var(--space-3); }
+
+@container (max-width: 790px) {
+  .concert-archive-rail { --concert-visible-steps: 3.65; block-size: max(200px, 43cqw); }
+}
+
+@container (max-width: 500px) {
+  .concert-archive-rail { --concert-visible-steps: 1.57; block-size: 92cqw; }
+  .group-header {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr) minmax(0, max-content);
+    grid-template-areas: 'live archive count' 'controls controls controls';
+  }
+  .group-year { grid-area: live; }
+  .group-mood { grid-area: archive; overflow-wrap: anywhere; }
+  .group-count { grid-area: count; overflow-wrap: anywhere; }
+  .concert-rail-controls { grid-area: controls; justify-self: end; margin: 0; }
   .group-year { font-size: 2rem; }
-  .concert-date { display: flex; align-items: center; gap: 12px; }
-  .concert-date span { margin: 0; }
-  .concert-poster { max-width: 280px; }
-  .concert-info h3 { font-size: 1.8rem; }
-  .concert-rail-card { width: min(78vw, 310px); }
-  .concert-rail-card-info { grid-template-columns: 1fr; gap: var(--space-2); }
-}
-@media (hover: none), (pointer: coarse) {
-  .concert-poster { transition: none; }
-  .poster-open { transition: none; }
-  .poster-foreground,
-  .poster-hint { transition: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .poster-fade-enter-active,
-  .poster-fade-leave-active { transition: none !important; }
-  .poster-fade-enter-from,
-  .poster-fade-leave-to { opacity: 1; transform: none; }
-  .concert-archive-rail { scroll-behavior: auto; }
-  .concert-rail-card,
-  .concert-rail-controls button { transition: none; }
-  .concert-poster,
-  .poster-open,
-  .poster-foreground,
-  .poster-hint { transition: none; }
-  .concert-poster:hover:not(:focus-visible) {
-    --ty: 0px;
-    border-color: var(--line);
+  .concert-current-copy {
+    min-block-size: 7.3rem;
+    grid-template-columns: max-content minmax(0, 1fr);
+    grid-template-areas: 'date venue' 'info info';
+    grid-template-rows: 2.9rem auto;
   }
-  .poster-open {
-    --rx: 0deg;
-    --ry: 0deg;
-    --ty: 0px;
-    transform: none;
-  }
-  .concert-poster:hover:not(:focus-visible) .poster-foreground { transform: none; filter: none; }
-  .concert-poster:hover:not(:focus-visible) .poster-hint { opacity: 0; transform: translateY(8px); }
+  .concert-date { grid-area: date; }
+  .concert-info { grid-area: info; }
+  .concert-current-venue { grid-area: venue; }
 }
 
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  :where(html:not([data-pointer-input='touch'], [data-pointer-input='pen'])) .concert-rail-card.revealed:hover:not([inert]),
-  .concert-rail-card.revealed:focus-within:not([inert]) { translate: 0 var(--motion-lift); }
+@container (max-width: 340px) {
+  .concert-rail-controls { gap: 6px; }
+}
+
+@container (max-width: 330px) or (max-width: 14em) {
+  .group-header {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: 'live count' 'archive archive' 'controls controls';
+  }
+  .group-count { justify-self: end; overflow-wrap: anywhere; text-align: end; }
+  .concert-current-copy {
+    min-block-size: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'date' 'info' 'venue';
+    grid-template-rows: auto;
+  }
+  .concert-current-venue { justify-items: start; text-align: start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.concert-rail-controls button, .poster-retry) > span { transition: none; }
+  :is(.concert-rail-controls button, .poster-retry):active > span { transform: none; }
 }
