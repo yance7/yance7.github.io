@@ -1,5 +1,6 @@
 import { nextTick } from 'vue'
 import { isPageKey } from './data'
+import { getLocalizedNotFoundSeo } from './data/seo'
 import { createSiteApp } from './createSiteApp'
 import { configurePageChunkPreload, loadPageComponent, preloadPage } from './pageLoaders'
 import { initializeLocale, resolveLocaleFromPath } from './i18n'
@@ -205,6 +206,31 @@ document.documentElement.dataset.fontsReady = 'loading'
 configurePageChunkPreload()
 if (!hasPrerenderedMarkup && page !== 'home') preloadPage(candidate)
 
+function syncNotFoundDocument() {
+  const seo = getLocalizedNotFoundSeo(locale)
+  document.body.dataset.locale = locale
+  document.title = seo.title
+
+  const metadata = [
+    ['name', 'description', seo.description],
+    ['property', 'og:title', seo.ogTitle],
+    ['property', 'og:description', seo.ogDescription],
+    ['property', 'og:locale', seo.ogLocale],
+    ['property', 'og:url', seo.ogUrl],
+    ['property', 'og:image', seo.ogImage],
+    ['property', 'og:image:alt', seo.ogImageAlt],
+    ['name', 'twitter:card', seo.twitterCard],
+    ['name', 'twitter:title', seo.twitterTitle],
+    ['name', 'twitter:description', seo.twitterDescription],
+    ['name', 'twitter:image', seo.twitterImage],
+    ['name', 'twitter:image:alt', seo.twitterImageAlt]
+  ] as const
+  for (const [attribute, name, content] of metadata) {
+    const tag = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${name}"]`)
+    if (tag) tag.content = content
+  }
+}
+
 let appMounted = false
 async function mountApp() {
   if (appMounted) return
@@ -226,6 +252,8 @@ async function mountApp() {
       document.querySelectorAll<HTMLAnchorElement>('#app .site-footer a')[footerLinkIndex]?.focus({ preventScroll: !keepFocusInView })
     }
     await nextTick()
+    // GitHub Pages can serve the root 404 document at any missing locale path.
+    if (candidate === '404') syncNotFoundDocument()
     document.documentElement.dataset.vueEnhanced = 'true'
     document.body.dataset.hydrated = 'true'
   } catch {
