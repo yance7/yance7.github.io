@@ -88,6 +88,138 @@ async function waitForFloatingSurfaceSettled(page: Page) {
     .toBe(40)
 }
 
+async function expectFloatingNavContrast(page: Page) {
+  const header = page.locator('.site-nav')
+  await expect(header).toHaveAttribute('data-header-state', 'floating')
+  await waitForFloatingSurfaceSettled(page)
+  await expect.poll(() => header.locator('.site-nav-surface').evaluate((element) =>
+    element.getAnimations().some((animation) => animation.pending || animation.playState === 'running')
+  )).toBe(false)
+
+  const selector = '.nav-rail :is(.nav-num, .nav-label)'
+  const navText = header.locator(selector)
+  await expect(navText.first()).toBeVisible()
+  await expect.poll(() => header.locator('.nav-rail').evaluate((element) =>
+    element.getAnimations({ subtree: true }).some((animation) =>
+      animation instanceof CSSTransition && animation.transitionProperty === 'color'
+        && (animation.pending || animation.playState === 'running')
+    )
+  )).toBe(false)
+  // Keep the glass and the page behind it in the screenshot while clearing the text ink.
+  const inkMask = await page.addStyleTag({ content: `${selector} { visibility: hidden !important }` })
+  await expect(navText.first()).toHaveCSS('visibility', 'hidden')
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  }))
+  const clip = await header.evaluate((element) => ({
+    x: 0, y: 0, width: window.innerWidth, height: Math.ceil(element.getBoundingClientRect().bottom)
+  }))
+  const background = await page.screenshot({ clip, scale: 'css' }).finally(() => inkMask.evaluate((style) => {
+    style.parentNode?.removeChild(style)
+  }))
+
+  const readings = await navText.evaluateAll(async (elements, encoded) => {
+    const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0))
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
+    const canvas = document.createElement('canvas')
+    canvas.width = bitmap.width
+    canvas.height = bitmap.height
+    const pixels = canvas.getContext('2d')!
+    pixels.drawImage(bitmap, 0, 0)
+    bitmap.close()
+
+    const color = document.createElement('canvas').getContext('2d')!
+    const luminance = (rgb: number[]) => {
+      const [r, g, b] = rgb.map((channel) => {
+        const unit = channel / 255
+        return unit <= .04045 ? unit / 12.92 : ((unit + .055) / 1.055) ** 2.4
+      })
+      return .2126 * r! + .7152 * g! + .0722 * b!
+    }
+
+    return elements.map((element) => {
+      const link = element.closest('a')!
+      const bounds = element.getBoundingClientRect()
+      const x = Math.floor(bounds.left)
+      const y = Math.floor(bounds.top)
+      const backdrop = pixels.getImageData(x, y, Math.ceil(bounds.right) - x, Math.ceil(bounds.bottom) - y).data
+      const style = getComputedStyle(element)
+      color.clearRect(0, 0, 1, 1)
+      color.fillStyle = style.color
+      color.fillRect(0, 0, 1, 1)
+      const [r, g, b, alpha] = color.getImageData(0, 0, 1, 1).data
+      const rgb = [r!, g!, b!]
+      let opacity = alpha! / 255
+      for (let ancestor: Element | null = element; ancestor; ancestor = ancestor.parentElement) {
+        opacity *= Number(getComputedStyle(ancestor).opacity)
+      }
+
+      let ratio = Infinity
+      let worstBackground: number[] = []
+      for (let index = 0; index < backdrop.length; index += 4) {
+        const background = Array.from(backdrop.subarray(index, index + 3))
+        const backgroundLuminance = luminance(background)
+        const textLuminance = luminance(rgb.map((channel, i) => channel * opacity + background[i]! * (1 - opacity)))
+        const contrast = (Math.max(textLuminance, backgroundLuminance) + .05) / (Math.min(textLuminance, backgroundLuminance) + .05)
+        if (contrast >= ratio) continue
+        ratio = contrast
+        worstBackground = background
+      }
+      return { text: element.textContent, href: link.getAttribute('href'), color: style.color, opacity, ratio, worstBackground }
+    })
+  }, background.toString('base64'))
+
+  for (const { text, href, color, opacity, ratio, worstBackground } of readings) {
+    expect.soft(ratio, `${text} (${href}) at ${color} × ${opacity} on rgb(${worstBackground.join(', ')})`).toBeGreaterThanOrEqual(4.5)
+  }
+}
+
+const contrastBackdrops = [
+  { title: 'the research page', route: '/en/research/' },
+  { title: 'the dark stage photo', route: '/en/', photo: { index: 3, label: 'Stage view' } },
+  { title: 'the light campus photo', route: '/en/', photo: { index: 1, label: 'Campus photo' } }
+] as const
+
+test.describe('floating desktop navigation contrast', () => {
+  // Sample the desktop glass at one device pixel per CSS pixel in every browser project.
+  test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 })
+
+  for (const theme of ['light', 'dark'] as const) {
+    for (const backdrop of contrastBackdrops) {
+      test(`floating desktop navigation text meets AA contrast in ${theme} theme over ${backdrop.title}`, async ({ page }) => {
+        await page.addInitScript((selectedTheme) => localStorage.setItem('yance-theme', selectedTheme), theme)
+        // Freeze carousel auto-advance on the selected photo.
+        if ('photo' in backdrop) await page.emulateMedia({ reducedMotion: 'reduce' })
+        await page.goto(backdrop.route)
+        await waitForReady(page)
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+
+        if ('photo' in backdrop) {
+          const { index, label } = backdrop.photo
+          const media = page.locator('.home-hero-slideshow__media')
+          await expect(page.locator('html')).toHaveAttribute('data-fonts-ready', 'ready', { timeout: 10_000 })
+          await page.getByRole('group', { name: 'Homepage photo carousel' })
+            .getByRole('button', { name: new RegExp(`^Show photo ${index + 1} of \\d+: ${label}$`) }).click()
+          await expect(media).toHaveAttribute('data-current-index', String(index))
+          await expect(media).toHaveAttribute('data-transitioning', 'false')
+          await media.locator('.home-hero-slideshow__image--current').evaluate((image) => (image as HTMLImageElement).decode())
+          const photoTop = await media.evaluate((element) => Math.round(element.getBoundingClientRect().top + window.scrollY))
+          await scrollHeader(page, photoTop + 48)
+          await expect.poll(() => media.evaluate((element) => {
+            const photo = element.getBoundingClientRect()
+            const rail = document.querySelector('.nav-rail')!.getBoundingClientRect()
+            return photo.top <= rail.top && photo.bottom >= rail.bottom && photo.left <= rail.left && photo.right >= rail.right
+          })).toBe(true)
+        } else {
+          await scrollHeader(page, 260)
+        }
+
+        await expectFloatingNavContrast(page)
+      })
+    }
+  }
+})
+
 test('floating header uses translucent glass, compact geometry, and stable brand spacing', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/en/research/')

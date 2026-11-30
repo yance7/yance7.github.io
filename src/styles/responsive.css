@@ -157,7 +157,7 @@
   .wordmark:hover:not(:focus-visible) { transform: none; }
   .wordmark:hover:not(:focus-visible) .brand-mark-image,
   .foot-mark:hover:not(:focus-visible) .brand-mark-image { filter: var(--brand-mark-filter); }
-  .nav-rail a:hover:not(:focus-visible) { color: var(--dim); }
+  .nav-rail a:hover:not(:focus-visible) { color: inherit; }
   .nav-rail a:hover:not(:focus-visible)::after { transform: scaleX(0); }
   .locale-switcher-mobile summary:hover:not(:focus-visible) {
     border-color: var(--control-border); background: var(--control-bg); color: var(--ink);
