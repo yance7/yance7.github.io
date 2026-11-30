@@ -177,7 +177,8 @@ test('keeps a focused concert footer link through a delayed page load', async ({
     releaseConcerts()
     await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'ready')
     await expect(contact).toBeFocused()
-    await expect(contact).toBeInViewport({ ratio: 1 })
+    // WebKit can place a fractional pixel of the link beyond the viewport edge.
+    await expect(contact).toBeInViewport({ ratio: .98 })
   } finally {
     releaseEntry()
     releaseConcerts()
