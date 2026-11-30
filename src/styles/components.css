@@ -269,16 +269,13 @@ html[data-locale='en'] .section-copy {
 /* ===== 滚动进入动画 ===== */
 .reveal {
   transition:
-    opacity var(--reveal-duration) var(--ease-out),
     transform var(--reveal-duration) var(--ease-out),
     translate var(--dur-fast) var(--ease-out);
 }
 html[data-vue-enhanced='true'] .reveal:not(.revealed) {
-  opacity: 0;
   transform: translate3d(0, var(--reveal-distance), 0);
 }
 .reveal.revealed {
-  opacity: 1;
   transform: none;
   will-change: auto;
 }
@@ -295,7 +292,6 @@ html[data-vue-enhanced='true'] .reveal:not(.revealed) {
 .reveal.honor-card,
 .reveal.tl-item {
   transition:
-    opacity var(--reveal-duration) var(--ease-out),
     transform var(--reveal-duration) var(--ease-out),
     translate var(--dur-fast) var(--ease-out),
     background-color var(--dur-fast),
@@ -307,7 +303,6 @@ html[data-vue-enhanced='true'] .reveal:not(.revealed) {
 .reveal[data-reveal-preparing='true'] { transition: none; }
 .reveal[data-reveal-immediate='true'],
 .reveal:not(.revealed):focus-within {
-  opacity: 1;
   transform: none;
   transition: none;
 }

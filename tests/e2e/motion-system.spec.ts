@@ -506,7 +506,7 @@ test('New interaction polish does not introduce motion under reduced motion', as
   expect(['0s', '0.01ms', '1e-05s']).toContain(pseudoTransition)
 })
 
-test('reveal content uses the shared fade-up tokens with a bounded stagger', async ({ page }) => {
+test('reveal content remains fully readable before and during its entrance @reading-motion', async ({ page }) => {
   await page.goto('/works/')
   await waitForHydration(page)
   await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'ready')
@@ -515,13 +515,11 @@ test('reveal content uses the shared fade-up tokens with a bounded stagger', asy
   const secondProject = page.locator('#project-ap-microeconomics-notes')
   await expect(secondProject).toHaveClass(/reveal/)
   await expect(secondProject).not.toHaveClass(/revealed/)
-  // Hydration moves the SSR-visible card back to its hidden reveal state; wait for
-  // the fade to finish (opacity string is exactly "0") and for the sub-pixel matrix
-  // to settle before sampling the authored tokens.
+  // Wait for the prepared transform before reading the entrance style.
   await expect.poll(() => secondProject.evaluate((element) => {
     const style = getComputedStyle(element)
     const offset = new DOMMatrixReadOnly(style.transform).m42
-    return Math.abs(offset - 16) < 0.5 && style.opacity === '0'
+    return Math.abs(offset - 16) < 0.5
   })).toBe(true)
 
   const initialMotion = await secondProject.evaluate((element) => {
@@ -537,22 +535,32 @@ test('reveal content uses the shared fade-up tokens with a bounded stagger', asy
       distance: getComputedStyle(document.documentElement).getPropertyValue('--reveal-distance').trim(),
       offsetY: new DOMMatrixReadOnly(style.transform).m42,
       opacity: Number(style.opacity),
-      fadeDuration: durations[properties.indexOf('opacity')],
       durationMs
     }
   })
   expect(initialMotion.distance).toBe('16px')
   // WebKit can report the computed matrix a few thousandths off the authored px.
   expect(initialMotion.offsetY).toBeCloseTo(16, 0)
-  expect(initialMotion.opacity).toBe(0)
-  expect(initialMotion.fadeDuration).toBe('0.5s')
+  expect(initialMotion.opacity).toBe(1)
   expect(initialMotion.durationMs).toBe(500)
 
   await secondProject.evaluate((element) => {
+    const opacities: string[] = [getComputedStyle(element).opacity]
+    const sampleOpacity = () => {
+      opacities.push(getComputedStyle(element).opacity)
+      if (!element.classList.contains('revealed') || getComputedStyle(element).transform !== 'none') {
+        requestAnimationFrame(sampleOpacity)
+      }
+    }
+    requestAnimationFrame(sampleOpacity)
+    Object.assign(element, { readingOpacities: opacities })
     element.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' })
   })
   await expect(secondProject).toHaveClass(/revealed/)
   await expect.poll(() => secondProject.evaluate((element) => getComputedStyle(element).transform)).toBe('none')
+  const recorded = await secondProject.evaluate(element => (element as HTMLElement & { readingOpacities: string[] }).readingOpacities)
+  expect(recorded.length).toBeGreaterThan(1)
+  expect(new Set(recorded)).toEqual(new Set(['1']))
 
   await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }))
   await expect.poll(() => secondProject.evaluate((element) => element.classList.contains('revealed'))).toBe(true)
@@ -704,7 +712,7 @@ test('card hover composes with a running reveal without replacing its offset', a
   await expect(card).toHaveCSS('transform', 'none')
 })
 
-test('AP rows and method groups enter without an animated parent displacement', async ({ page }) => {
+test('AP rows and method groups remain readable without an animated parent displacement @reading-motion', async ({ page }) => {
   for (const [route, panel, child] of [
     ['/academics/', '.ap-panel', '.ap-row'],
     ['/research/', '.toolchain-panel', '.toolchain-group']
@@ -714,11 +722,11 @@ test('AP rows and method groups enter without an animated parent displacement', 
     await expect(page.locator(child!).first()).toHaveClass(/reveal/)
     const motion = await page.locator(child!).last().evaluate(element => {
       const style = getComputedStyle(element)
-      return { properties: style.transitionProperty.split(',').map(value => value.trim()), durations: style.transitionDuration.split(',').map(value => value.trim()) }
+      const properties = style.transitionProperty.split(',').map(value => value.trim())
+      const durations = style.transitionDuration.split(',').map(value => value.trim())
+      return { opacity: style.opacity, duration: durations[properties.indexOf('transform')] }
     })
-    for (const property of ['opacity', 'transform']) {
-      expect(motion.durations[motion.properties.indexOf(property)]).toBe('0.5s')
-    }
+    expect(motion).toEqual({ opacity: '1', duration: '0.5s' })
   }
 })
 
@@ -958,6 +966,34 @@ test('hash arrival keeps the archive lyric heading readable', async ({ page }) =
   await expect(target).toHaveClass(/revealed/)
   await expect.poll(() => target.evaluate((element) => Number.parseFloat(getComputedStyle(element).opacity))).toBe(1)
   await expect.poll(() => target.evaluate((element) => getComputedStyle(element).transform)).toBe('none')
+})
+
+type ArchiveDetailMotionSample = { opacity: string; distance: number; name: string }
+type ArchiveDetailMotionWindow = Window & { archiveDetailMotion?: ArchiveDetailMotionSample[] }
+
+test('archive labels, credits and introduction stay readable during their entrance @reading-motion', async ({ page }) => {
+  await page.addInitScript(() => {
+    const samples: ArchiveDetailMotionSample[] = []
+    Object.assign(window, { archiveDetailMotion: samples })
+    document.addEventListener('animationstart', event => {
+      if (event.animationName !== 'hero-detail-rise' || !(event.target instanceof HTMLElement)) return
+      const element = event.target
+      const record = () => {
+        const style = getComputedStyle(element)
+        const distance = style.transform === 'none' ? 0 : new DOMMatrixReadOnly(style.transform).m42
+        samples.push({ opacity: style.opacity, distance, name: element.className })
+      }
+      record()
+      requestAnimationFrame(record)
+      element.addEventListener('animationend', record, { once: true })
+    })
+  })
+  await page.goto('/en/research/')
+  await waitForHydration(page)
+  const readings = () => page.evaluate(() => (window as ArchiveDetailMotionWindow).archiveDetailMotion ?? [])
+  await expect.poll(async () => new Set((await readings()).map(sample => sample.name)).size).toBe(3)
+  const samples = await readings()
+  expect(samples.every(item => item.opacity === '1' && item.distance >= 0 && item.distance <= 5)).toBe(true)
 })
 
 async function skipToMainByKeyboard(page: Page, browserName: string) {

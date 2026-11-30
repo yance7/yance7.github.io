@@ -467,16 +467,20 @@ html[data-theme='dark'] .orbit-knob { transform: translateX(24px); background: v
 .lyric-char { display: inline-block; }
 /* A fragment can open below this title while the entrance is still waiting. */
 html[data-vue-enhanced='true'] .archive-hero .hero-title.reveal:not(.revealed) {
-  opacity: 1;
   transform: none;
 }
 @media (prefers-reduced-motion: no-preference) {
   /* Keep the same animation before and after takeover of prerendered headings. */
-  html[data-js='true']:not([data-initial-hash]) .archive-hero .hero-title:not(.reveal:not(.revealed)) {
+  html[data-js='true']:not([data-initial-hash]) .archive-hero:not(.archive-hero--error) .hero-title:not(.reveal:not(.revealed)) {
     animation: hero-title-rise .7s var(--ease-out) both;
   }
+  html[data-js='true']:not([data-initial-hash]) .archive-hero:not(.archive-hero--error) :is(.hero-kicker, .lyric-credit, .hero-copy) {
+    animation: hero-detail-rise .36s var(--ease-out) both;
+  }
+  html[data-js='true']:not([data-initial-hash]) .archive-hero:not(.archive-hero--error) :is(.lyric-credit, .hero-copy) { animation-delay: 50ms; }
 }
 @keyframes hero-title-rise { from { transform: translateY(12px); } to { transform: none; } }
+@keyframes hero-detail-rise { from { transform: translateY(5px); } to { transform: none; } }
 .hero-copy {
   max-width: 64ch; margin: 0; color: var(--muted);
   font-family: var(--font-prose);

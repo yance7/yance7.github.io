@@ -27,7 +27,7 @@ const secondaryWordmark = computed(() => (
     class="showcase"
     :class="project.tone"
     :data-project="project.id"
-    v-reveal
+    v-reveal="{ delay: index * 50 }"
     v-pointer-sheen
   >
     <header class="sc-dossier-head">

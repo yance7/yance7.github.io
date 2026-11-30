@@ -121,7 +121,7 @@ onBeforeUnmount(() => {
 <template>
   <section id="wooden-fish" class="content wooden-fish" aria-labelledby="wooden-fish-title">
     <div class="wooden-fish-card">
-      <h2 id="wooden-fish-title" class="wooden-fish-title">{{ copy.title }}</h2>
+      <h2 id="wooden-fish-title" v-reveal class="wooden-fish-title">{{ copy.title }}</h2>
 
       <button
         class="wooden-fish-strike"
