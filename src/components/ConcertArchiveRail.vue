@@ -279,8 +279,12 @@ function checkViewport() {
   else settleForPause()
 }
 
-function measure() {
-  const measured = stage.value?.clientWidth ?? 0
+function onScroll() {
+  // Once geometry stops the rail, a scroll back can resume it before an observer notification.
+  if (!inView.value || !intersection) checkViewport()
+}
+
+function measure(measured: number) {
   if (measured !== trackWidth.value) {
     trackWidth.value = measured
     measuredScrollY = Number.NaN
@@ -288,6 +292,10 @@ function measure() {
   }
   if (!intersection) checkViewport()
   else scheduleMotion()
+}
+
+function onResize() {
+  measure(stage.value?.clientWidth ?? 0)
 }
 
 function syncReducedMotion() {
@@ -354,12 +362,16 @@ onMounted(() => {
       else settleForPause()
     })
     intersection.observe(element)
-  } else window.addEventListener('scroll', checkViewport, { passive: true })
+  }
+  window.addEventListener('scroll', onScroll, { passive: true })
   if (typeof ResizeObserver !== 'undefined') {
-    resize = new ResizeObserver(measure)
+    resize = new ResizeObserver(([entry]) => {
+      if (entry) measure(Math.round(entry.contentRect.width))
+    })
     resize.observe(element)
-  } else window.addEventListener('resize', measure)
-  measure()
+  }
+  window.addEventListener('resize', onResize)
+  onResize()
   seekFromHash(window.location.hash || document.documentElement.dataset.initialHash || '')
   element.addEventListener('wheel', onWheel, { passive: false })
   window.addEventListener('pointerdown', onAdditionalPointer)
@@ -378,8 +390,8 @@ onBeforeUnmount(() => {
   resize?.disconnect()
   motionPreference?.removeEventListener('change', syncReducedMotion)
   stage.value?.removeEventListener('wheel', onWheel)
-  window.removeEventListener('scroll', checkViewport)
-  window.removeEventListener('resize', measure)
+  window.removeEventListener('scroll', onScroll)
+  window.removeEventListener('resize', onResize)
   window.removeEventListener('pointerdown', onAdditionalPointer)
   window.removeEventListener('pointermove', onPointerMove)
   window.removeEventListener('pointerup', finishPointer)

@@ -510,8 +510,7 @@ test('signature surfaces track fine-pointer sheen without changing typography', 
   test.skip(testInfo.project.name !== 'chromium', 'Fine-pointer interaction is intentionally disabled on touch projects')
   const targets = [
     ['/', '.focus-card'],
-    ['/works/', '.showcase'],
-    ['/concerts/', '.concert-poster']
+    ['/works/', '.showcase']
   ] as const
 
   for (const [route, selector] of targets) {

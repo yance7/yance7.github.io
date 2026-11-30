@@ -340,8 +340,14 @@ test('drift stops offscreen without waiting for an observer callback @concert-li
     const NativeObserver = window.IntersectionObserver
     window.IntersectionObserver = class extends NativeObserver {
       constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        let railWasVisible = false
         super((entries, observer) => {
-          const delivered = entries.filter(entry => entry.isIntersecting || !entry.target.matches('.concert-archive-rail'))
+          const delivered = entries.filter(entry => {
+            if (!entry.target.matches('.concert-archive-rail')) return true
+            if (railWasVisible || !entry.isIntersecting) return false
+            railWasVisible = true
+            return true
+          })
           if (delivered.length) callback(delivered, observer)
         }, options)
       }
@@ -363,6 +369,7 @@ test('drift stops offscreen without waiting for an observer callback @concert-li
   await nextPaints(page)
   expect(await slotPosition(rail.stage)).toBe(offscreen)
   await rail.stage.scrollIntoViewIfNeeded()
+  await expect(rail.stage).toBeInViewport()
   await expect.poll(() => slotPosition(rail.stage)).toBeLessThan(offscreen - 2)
 })
 
@@ -400,6 +407,17 @@ test('automatic drift stops when hidden and respects a live reduced-motion chang
 
 test('concert hash keeps the real occurrence and centers it through resize @concert-lifecycle', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.addInitScript(() => {
+    const NativeObserver = window.ResizeObserver
+    window.ResizeObserver = class extends NativeObserver {
+      constructor(callback: ResizeObserverCallback) {
+        super((entries, observer) => {
+          const delivered = entries.filter(entry => !entry.target.matches('.concert-archive-rail'))
+          if (delivered.length) callback(delivered, observer)
+        })
+      }
+    }
+  })
   const id = archiveIds[10]
   const rail = await gotoConcerts(page, '/zh-hk/concerts/?year=2025#concert-' + id)
   const anchor = rail.shell.locator('#concert-' + id)
@@ -410,7 +428,9 @@ test('concert hash keeps the real occurrence and centers it through resize @conc
     await expect.poll(async () => rail.centered.evaluate(item => {
       const poster = item.getBoundingClientRect()
       const stage = item.closest('.concert-archive-rail')!.getBoundingClientRect()
-      return Math.abs((poster.left + poster.right - stage.left - stage.right) / 2)
+      const steps = stage.width <= 500 ? 1.57 : stage.width <= 790 ? 3.65 : 6.3
+      return Math.max(Math.abs((poster.left + poster.right - stage.left - stage.right) / 2),
+        Math.abs(poster.width - stage.width * .82 / steps))
     })).toBeLessThan(1)
     await expect(rail.current).toHaveAttribute('data-current-concert-id', id)
   }
