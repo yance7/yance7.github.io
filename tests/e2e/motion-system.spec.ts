@@ -550,7 +550,13 @@ test('reveal content remains fully readable before and during its entrance @read
     const observer = new MutationObserver(() => {
       if (!element.classList.contains('revealed')) return
       observer.disconnect()
-      const transition = element.getAnimations().find(animation => (
+      const animations = element.getAnimations()
+      if (animations.some(({ effect }) => effect instanceof KeyframeEffect
+        && effect.getKeyframes().some(frame => frame.opacity !== undefined && Number(frame.opacity) !== 1))) {
+        reject(new Error('Reading content must keep its opacity throughout the entrance'))
+        return
+      }
+      const transition = animations.find(animation => (
         'transitionProperty' in animation && animation.transitionProperty === 'transform'
       ))
       const timing = transition?.effect?.getComputedTiming()
