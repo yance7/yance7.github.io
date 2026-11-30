@@ -53,6 +53,7 @@ let homeContentPaintFrame: number | undefined
 let hashScrollAttempts = 0
 let pendingHashTarget: HTMLElement | undefined
 let visibleConcertFooterLink: Element | undefined
+let concertFooterFocus: { link: HTMLAnchorElement; visibleBounds?: { top: number; bottom: number } } | undefined
 const hashScrollMaxAttempts = 120
 const HOME_CONTENT_FALLBACK_MS = 2_000
 
@@ -344,12 +345,35 @@ onBeforeUnmount(() => {
   homePhotoFallbackCleanup = null
   window.removeEventListener('hashchange', handleHashChange)
   if (hashScrollFrame !== undefined) window.cancelAnimationFrame(hashScrollFrame)
+  clearConcertFooterFocus()
 })
 watch(pageLoadState, async (state) => {
   if (state !== 'ready') return
   await nextTick()
   scrollToHashTarget()
 }, { immediate: true })
+
+function recordConcertFooterPosition() {
+  if (!concertFooterFocus || document.activeElement !== concertFooterFocus.link) return
+  const { top, bottom } = concertFooterFocus.link.getBoundingClientRect()
+  if (isInInitialViewport({ top, bottom }, window.innerHeight)) {
+    concertFooterFocus.visibleBounds = { top: top + window.scrollY, bottom: bottom + window.scrollY }
+  }
+}
+
+function trackConcertFooterFocus(event: FocusEvent) {
+  if (page !== 'concerts' || pageLoadState.value !== 'loading' || !(event.target instanceof HTMLAnchorElement)) return
+  concertFooterFocus = { link: event.target }
+  window.addEventListener('scroll', recordConcertFooterPosition, { passive: true })
+  // Native focus scrolling and the focus reveal both settle in this turn.
+  queueMicrotask(recordConcertFooterPosition)
+}
+
+function clearConcertFooterFocus() {
+  if (!concertFooterFocus) return
+  concertFooterFocus = undefined
+  window.removeEventListener('scroll', recordConcertFooterPosition)
+}
 
 async function loadPage() {
   if (!pageLoader) throw new Error('Page loader is unavailable')
@@ -360,7 +384,14 @@ async function loadPage() {
     const component = await loadPageWithDeadline(pageLoader, { signal: pageLoadController.signal })
     if (page === 'concerts' && !disposed) {
       const focusedLink = document.activeElement?.closest('.site-footer a')
-      if (focusedLink && isInInitialViewport(focusedLink.getBoundingClientRect(), window.innerHeight)) {
+      const priorBounds = concertFooterFocus?.link === focusedLink ? concertFooterFocus?.visibleBounds : undefined
+      // Compare at the current scroll offset so late reflow does not look like
+      // scrolling away, even while the browser is finishing the focus scroll.
+      const previousPositionInView = priorBounds && isInInitialViewport({
+        top: priorBounds.top - window.scrollY,
+        bottom: priorBounds.bottom - window.scrollY
+      }, window.innerHeight)
+      if (focusedLink && (previousPositionInView || isInInitialViewport(focusedLink.getBoundingClientRect(), window.innerHeight))) {
         visibleConcertFooterLink = focusedLink
       }
     }
@@ -375,6 +406,7 @@ async function loadPage() {
     return PageLoadError
   } finally {
     clearTimeout(skeletonTimer)
+    clearConcertFooterFocus()
     if (!disposed) showPageSkeleton.value = false
   }
 }
@@ -449,6 +481,10 @@ const currentPage = props.initialPage ?? (pageLoader ? defineAsyncComponent(load
       </section>
     </main>
 
-    <SiteFooter v-if="page === 'concerts' || pageLoadState !== 'loading'" />
+    <SiteFooter
+      v-if="page === 'concerts' || pageLoadState !== 'loading'"
+      @focusin="trackConcertFooterFocus"
+      @focusout="clearConcertFooterFocus"
+    />
   </div>
 </template>

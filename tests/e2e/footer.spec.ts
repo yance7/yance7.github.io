@@ -185,6 +185,63 @@ test('keeps a focused concert footer link through a delayed page load', async ({
   }
 })
 
+test('keeps concert footer focus visible after the loading layout has shifted @concert-footer-layout', async ({ page }) => {
+  test.skip(!useProductionPreview, 'The built concert page loads a separate page chunk')
+  const releaseConcerts = await holdScript(page, '**/assets/vue/ConcertsPage-*.js')
+  const contact = page.getByRole('contentinfo').getByRole('link', { name: /^Email:/u })
+  const shell = page.locator('.site-shell')
+  try {
+    await page.goto('/en/concerts/')
+    await waitForHydration(page)
+    await expect(page.locator('.page-content-skeleton')).toBeVisible()
+    await contact.focus()
+    await expect(contact).toBeInViewport({ ratio: .98 })
+
+    // Force the kind of reflow a late stylesheet or font can cause before the
+    // async page replaces its skeleton. The user has made no scroll input.
+    await page.addStyleTag({ content: `
+      html { overflow-anchor: none; }
+      body[data-page='concerts'] .site-shell:not(.startup-shell)[data-page-load-state='loading'] > main {
+        min-block-size: 145vh;
+      }
+      .site-shell[data-page-load-state='ready'] > main { min-block-size: 240vh; }
+    ` })
+    await expect(contact).not.toBeInViewport()
+    releaseConcerts()
+    await expect(shell).toHaveAttribute('data-page-load-state', 'ready')
+    await expect(contact).toBeFocused()
+    await expect(contact).toBeInViewport({ ratio: .98 })
+  } finally {
+    releaseConcerts()
+  }
+})
+
+test('concerts preserves a manual scroll away from the loading footer @concert-footer-layout', async ({ page }) => {
+  test.skip(!useProductionPreview, 'The built concert page loads a separate page chunk')
+  const releaseConcerts = await holdScript(page, '**/assets/vue/ConcertsPage-*.js')
+  const contact = page.getByRole('contentinfo').getByRole('link', { name: /^Email:/u })
+  const shell = page.locator('.site-shell')
+  try {
+    await page.goto('/en/concerts/')
+    await waitForHydration(page)
+    await expect(page.locator('.page-content-skeleton')).toBeVisible()
+    await contact.focus()
+    await expect(contact).toBeInViewport({ ratio: .98 })
+
+    await page.keyboard.press('Home')
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+    await expect(contact).toBeFocused()
+    await expect(contact).not.toBeInViewport()
+    releaseConcerts()
+    await expect(shell).toHaveAttribute('data-page-load-state', 'ready')
+    await expect(contact).toBeFocused()
+    await expect(contact).not.toBeInViewport()
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  } finally {
+    releaseConcerts()
+  }
+})
+
 test('keeps a focused localized home link when enhancing the English 404 footer', async ({ page }) => {
   test.skip(!useProductionPreview, 'The built 404 page contains the startup footer')
   const releaseEntry = await holdScript(page, '**/assets/vue/main-*.js')
