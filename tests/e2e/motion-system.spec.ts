@@ -544,23 +544,43 @@ test('reveal content remains fully readable before and during its entrance @read
   expect(initialMotion.opacity).toBe(1)
   expect(initialMotion.durationMs).toBe(500)
 
-  await secondProject.evaluate((element) => {
-    const opacities: string[] = [getComputedStyle(element).opacity]
-    const sampleOpacity = () => {
-      opacities.push(getComputedStyle(element).opacity)
-      if (!element.classList.contains('revealed') || getComputedStyle(element).transform !== 'none') {
-        requestAnimationFrame(sampleOpacity)
+  const frames = await secondProject.evaluate(element => new Promise<Array<{ opacity: string; offset: number }>>((resolve, reject) => {
+    // Inspect the actual CSS transition before the first paint. Headless WebKit
+    // can defer compositor frames while other browser workers are painting.
+    const observer = new MutationObserver(() => {
+      if (!element.classList.contains('revealed')) return
+      observer.disconnect()
+      const transition = element.getAnimations().find(animation => (
+        'transitionProperty' in animation && animation.transitionProperty === 'transform'
+      ))
+      const timing = transition?.effect?.getComputedTiming()
+      if (!transition || !timing || typeof timing.duration !== 'number') {
+        reject(new Error('Expected a transform transition on the real viewport reveal'))
+        return
       }
-    }
-    requestAnimationFrame(sampleOpacity)
-    Object.assign(element, { readingOpacities: opacities })
+
+      const { delay = 0, duration } = timing
+      transition.pause()
+      const sample = () => {
+        const style = getComputedStyle(element)
+        return { opacity: style.opacity, offset: new DOMMatrixReadOnly(style.transform).m42 }
+      }
+      const frames = [0, .25, .5, .75].map(progress => {
+        transition.currentTime = delay + duration * progress
+        return sample()
+      })
+      transition.finish()
+      frames.push(sample())
+      resolve(frames)
+    })
+    observer.observe(element, { attributes: true, attributeFilter: ['class'] })
     element.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' })
-  })
+  }))
   await expect(secondProject).toHaveClass(/revealed/)
-  await expect.poll(() => secondProject.evaluate((element) => getComputedStyle(element).transform)).toBe('none')
-  const recorded = await secondProject.evaluate(element => (element as HTMLElement & { readingOpacities: string[] }).readingOpacities)
-  expect(recorded.length).toBeGreaterThan(1)
-  expect(new Set(recorded)).toEqual(new Set(['1']))
+  expect(frames.map(frame => frame.opacity)).toEqual(['1', '1', '1', '1', '1'])
+  expect(frames[0]?.offset).toBeCloseTo(16, 0)
+  expect(frames.slice(1, -1).every(frame => frame.offset > 0 && frame.offset < 16)).toBe(true)
+  expect(frames.at(-1)?.offset).toBeCloseTo(0, 2)
 
   await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }))
   await expect.poll(() => secondProject.evaluate((element) => element.classList.contains('revealed'))).toBe(true)
