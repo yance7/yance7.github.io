@@ -2,7 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { getLocalizedConcerts, getLocalizedNavItems, getLocalizedPageMeta } from '../src/data/locales'
-import { localeRegistry } from '../src/i18n/locales'
+import { buildLocalizedPageHref, localeRegistry } from '../src/i18n/locales'
 import { uiMessages } from '../src/i18n/messages'
 import type { Locale } from '../src/i18n/types'
 import { quoteSongTitle } from '../src/utils/typography'
@@ -64,17 +64,19 @@ function renderConcerts(locale: Locale) {
 function render404(locale: Locale) {
   const messages = uiMessages[locale]
   const error = messages.error404
-  const prefix = localeRegistry[locale].pathPrefix
-  const switcher = localeSwitcher(locale, (code) => `${localeRegistry[code].pathPrefix}/`)
+  const homeLinks = [locale, ...locales.filter((code) => code !== locale)].map((code) => {
+    const { htmlLang, nativeName } = localeRegistry[code]
+    const home = uiMessages[code].navigation.home
+    return `<a href="${buildLocalizedPageHref('home', code)}" hreflang="${htmlLang}" lang="${htmlLang}">${escapeHtml(`${home} · ${nativeName}`)}</a>`
+  }).join('\n      ')
   return `<main tabindex="-1" class="noscript-fallback" data-noscript-fallback="404">
     <p class="noscript-fallback-kicker">${escapeHtml(error.kicker)}</p>
     <h1>${escapeHtml(error.title)}</h1>
     <p>${escapeHtml(error.copy)}</p>
     <nav class="noscript-fallback-nav" aria-label="${escapeHtml(messages.navigation.main)}">
-      <a href="${prefix}/">${escapeHtml(error.home)}</a>
-      <a href="${prefix}/research/">${escapeHtml(error.research)}</a>
+      ${homeLinks}
+      <a href="${buildLocalizedPageHref('research', locale)}">${escapeHtml(error.research)}</a>
     </nav>
-    ${switcher}
   </main>`
 }
 
