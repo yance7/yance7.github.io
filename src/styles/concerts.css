@@ -145,12 +145,12 @@
   .concert-archive-rail { block-size: 92cqw; }
   .group-header {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr) max-content;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr) minmax(0, max-content);
     grid-template-areas: 'live archive count' 'controls controls controls';
   }
   .group-year { grid-area: live; }
-  .group-mood { grid-area: archive; }
-  .group-count { grid-area: count; }
+  .group-mood { grid-area: archive; overflow-wrap: anywhere; }
+  .group-count { grid-area: count; overflow-wrap: anywhere; }
   .concert-rail-controls { grid-area: controls; justify-self: end; margin: 0; }
   .group-year { font-size: 2rem; }
   .concert-current-copy {
@@ -168,7 +168,7 @@
   .concert-rail-controls { gap: 6px; }
 }
 
-@container (max-width: 14rem) {
+@container (max-width: 330px) or (max-width: 14em) {
   .group-header {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-areas: 'live count' 'archive archive' 'controls controls';

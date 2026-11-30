@@ -484,7 +484,9 @@ test('regular and enlarged English archive copy leaves every control and detail 
   await page.setViewportSize({ width: 320, height: 720 })
   const rail = await gotoConcerts(page, '/en/concerts/#concert-' + archiveIds[6])
   for (const fontSize of ['100%', '200%']) {
-    await page.locator('html').evaluate((element, size) => { element.style.fontSize = size }, fontSize)
+    const root = page.locator('html')
+    await root.evaluate((element, size) => { element.style.fontSize = size }, fontSize)
+    await expect(root).toHaveCSS('font-size', fontSize === '200%' ? '32px' : '16px')
     await expect(rail.current).toContainText('Beijing Workers Stadium')
     for (const control of [rail.next, rail.previous, rail.playback]) {
       const box = (await control.boundingBox())!
