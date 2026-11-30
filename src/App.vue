@@ -383,11 +383,15 @@ async function handlePageResolved() {
   await nextTick()
   if (disposed || pageLoadState.value !== 'loading') return
   scrollToHashTarget()
-  if (visibleConcertFooterLink && document.activeElement === visibleConcertFooterLink) {
-    visibleConcertFooterLink.scrollIntoView({ block: 'nearest', behavior: 'instant' })
-  }
-  visibleConcertFooterLink = undefined
   pageLoadState.value = 'ready'
+  const focusedLink = visibleConcertFooterLink
+  visibleConcertFooterLink = undefined
+  if (!focusedLink) return
+  // The ready layout can move the footer again when the loading min-height is removed.
+  await nextTick()
+  if (!disposed && document.activeElement === focusedLink) {
+    focusedLink.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+  }
 }
 
 useHomeScrollSnap(isHome, computed(() => pageLoadState.value === 'ready'))

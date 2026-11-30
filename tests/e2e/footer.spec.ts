@@ -166,12 +166,18 @@ test('keeps a focused concert footer link through a delayed page load', async ({
     await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'loading')
     await expect(footer).toHaveCount(1)
     await expect(contact).toBeFocused()
+    await expect(page.locator('.page-content-skeleton')).toBeVisible()
     await expect(contact).toBeInViewport()
 
+    // Exercise the final layout change without relying on native scroll anchoring.
+    await page.addStyleTag({ content: `
+      html { overflow-anchor: none; }
+      .site-shell[data-page-load-state='ready'] > main { min-block-size: 240vh; }
+    ` })
     releaseConcerts()
     await expect(page.locator('.site-shell')).toHaveAttribute('data-page-load-state', 'ready')
     await expect(contact).toBeFocused()
-    await expect(contact).toBeInViewport()
+    await expect(contact).toBeInViewport({ ratio: 1 })
   } finally {
     releaseEntry()
     releaseConcerts()
