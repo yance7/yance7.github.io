@@ -204,6 +204,19 @@ test('ordinary wheel input over visible posters scrolls the document @concert-in
   await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(old)
 })
 
+test('horizontal input follows the actual distance across a fractional layout breakpoint @concert-input', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const rail = await gotoConcerts(page)
+  const wheel = () => rail.stage.dispatchEvent('wheel', { deltaX: 30, bubbles: true, cancelable: true })
+  for (const width of [499.8, 500.2]) {
+    await rail.shell.evaluate((shell, value) => { shell.style.width = value + 'px' }, width)
+    await expect.poll(async () => Math.abs(await rail.stage.evaluate(stage => stage.getBoundingClientRect().width) - width)).toBeLessThan(.06)
+    const before = await slotPosition(rail.stage)
+    await wheel()
+    await expect.poll(async () => before - await slotPosition(rail.stage)).toBeCloseTo(30, 0)
+  }
+})
+
 test('reverse drag immediately crosses the seam again without revealing an original @concert-input', async ({ page }, testInfo) => {
   test.skip(testInfo.project.use.hasTouch === true, 'The touch drag is covered with native Chromium input')
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -408,7 +421,6 @@ test('automatic drift stops when hidden and respects a live reduced-motion chang
 test('concert hash keeps the real occurrence and centers it through resize @concert-lifecycle', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript(() => {
-    window.addEventListener('resize', event => event.stopImmediatePropagation(), true)
     const NativeObserver = window.ResizeObserver
     window.ResizeObserver = class extends NativeObserver {
       constructor(callback: ResizeObserverCallback) {
@@ -424,8 +436,7 @@ test('concert hash keeps the real occurrence and centers it through resize @conc
   const anchor = rail.shell.locator('#concert-' + id)
   await expect(anchor).toHaveCount(1)
   await expect(rail.current).toHaveAttribute('data-current-concert-id', id)
-  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
-    await page.setViewportSize(viewport)
+  async function expectCentered() {
     await expect.poll(async () => rail.centered.evaluate(item => {
       const poster = item.getBoundingClientRect()
       const stage = item.closest('.concert-archive-rail')!.getBoundingClientRect()
@@ -435,6 +446,13 @@ test('concert hash keeps the real occurrence and centers it through resize @conc
     })).toBeLessThan(1)
     await expect(rail.current).toHaveAttribute('data-current-concert-id', id)
   }
+  for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
+    await page.setViewportSize(viewport)
+    await expectCentered()
+  }
+  // The container query also follows a layout change that produces no window or rail resize callback.
+  await rail.shell.evaluate(shell => { shell.style.width = '340px' })
+  await expectCentered()
   await expect(page).toHaveURL('/zh-hk/concerts/?year=2025#concert-' + id)
   await page.evaluate(next => { window.location.hash = 'concert-' + next }, archiveIds[3])
   await expect(rail.current).toHaveAttribute('data-current-concert-id', archiveIds[3])

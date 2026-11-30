@@ -299,10 +299,11 @@ function onScroll() {
 function measure() {
   const element = stage.value
   if (!element) return
-  const measured = element.clientWidth
-  if (measured !== trackWidth.value) {
+  const measured = element.getBoundingClientRect().width
+  const steps = Number(getComputedStyle(element).getPropertyValue('--concert-visible-steps')) || 6.3
+  if (measured !== trackWidth.value || steps !== visibleSteps.value) {
     trackWidth.value = measured
-    visibleSteps.value = Number(getComputedStyle(element).getPropertyValue('--concert-visible-steps')) || 6.3
+    visibleSteps.value = steps
     measuredScrollY = Number.NaN
     finishPointer()
   }
