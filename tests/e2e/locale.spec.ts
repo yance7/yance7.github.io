@@ -3,7 +3,7 @@ import { waitForHydration } from './helpers/hydration'
 
 async function openLocaleNav(page: Page) {
   const desktop = page.locator('.locale-switcher-desktop')
-  if ((page.viewportSize()?.width ?? 1280) > 640) {
+  if ((page.viewportSize()?.width ?? 1280) > 820) {
     await expect(desktop).toBeVisible()
     return desktop
   }
@@ -88,6 +88,58 @@ test('desktop locale orbit exposes three real language anchors and one active se
   await expect(control.locator('a[aria-current="page"]')).toHaveAttribute('hreflang', 'en')
   await expect(control.locator('a[hreflang="zh-CN"]')).toHaveAttribute('href', '/research/?tab=tools#sec-toolchain')
   await expect(control.locator('a[hreflang="zh-HK"]')).toHaveAttribute('href', '/zh-hk/research/?tab=tools#sec-toolchain')
+})
+
+test('the locale links follow a new fragment within the same document', async ({ page }) => {
+  await page.goto('/en/research/?tab=tools')
+  await waitForHydration(page)
+  const locale = await openLocaleNav(page)
+  const target = locale.locator('a[hreflang="zh-HK"]')
+
+  await page.evaluate(() => { window.location.hash = '#sec-toolchain' })
+  await expect(target).toHaveAttribute('href', '/zh-hk/research/?tab=tools#sec-toolchain')
+  await target.click()
+  await expect(page).toHaveURL(/\/zh-hk\/research\/\?tab=tools#sec-toolchain$/u)
+  await expect(page.locator('.locale-switcher-desktop')).toHaveAttribute('data-current-locale', 'zh-HK')
+})
+
+test.describe('static desktop language navigation', () => {
+  test.use({ javaScriptEnabled: false, viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false })
+
+  test('the target locale is selected in the static document', async ({ page }) => {
+    await page.goto('/en/research/')
+    const locale = await openLocaleNav(page)
+    await expect(locale.locator('a[aria-current="page"]')).toHaveAttribute('hreflang', 'en')
+
+    await locale.getByRole('link', { name: /Switch to Traditional Chinese/u }).click()
+    await expect(page).toHaveURL(/\/zh-hk\/research\/$/u)
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-HK')
+    await expect(locale.locator('a[aria-current="page"]')).toHaveAttribute('hreflang', 'zh-HK')
+    await expect(page.locator('body')).not.toHaveAttribute('data-hydrated', 'true')
+  })
+})
+
+test.describe('desktop language touch targets', () => {
+  test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, hasTouch: true, isMobile: false })
+
+  for (const { lang, position } of [
+    { lang: 'zh-CN', position: { x: 43, y: 1 } },
+    { lang: 'zh-HK', position: { x: 1, y: 43 } },
+    { lang: 'en', position: { x: 1, y: 1 } }
+  ]) {
+    test(`tapping the shared edge opens only the ${lang} language`, async ({ page }) => {
+      await page.goto(lang === 'en' ? '/research/' : '/en/research/')
+      await waitForHydration(page)
+      const locale = await openLocaleNav(page)
+      const target = locale.locator(`a[hreflang="${lang}"]`)
+      const href = await target.getAttribute('href')
+      expect(href).toBeTruthy()
+      await target.tap({ position })
+      await expect(page).toHaveURL(new URL(href!, page.url()).href)
+      await expect(page.locator('html')).toHaveAttribute('lang', lang)
+      await expect(locale.locator('a[aria-current="page"]')).toHaveAttribute('hreflang', lang)
+    })
+  }
 })
 
 test('locale intent registers one same-origin prefetch without intercepting the anchor', async ({ page }) => {

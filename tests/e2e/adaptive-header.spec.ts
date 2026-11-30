@@ -95,30 +95,34 @@ async function expectFloatingNavContrast(page: Page) {
   await expect.poll(() => header.locator('.site-nav-surface').evaluate((element) =>
     element.getAnimations().some((animation) => animation.pending || animation.playState === 'running')
   )).toBe(false)
-
-  const selector = '.nav-rail :is(.nav-num, .nav-label)'
-  const navText = header.locator(selector)
-  await expect(navText.first()).toBeVisible()
   await expect.poll(() => header.locator('.nav-rail').evaluate((element) =>
     element.getAnimations({ subtree: true }).some((animation) =>
       animation instanceof CSSTransition && animation.transitionProperty === 'color'
         && (animation.pending || animation.playState === 'running')
     )
   )).toBe(false)
-  // Keep the glass and the page behind it in the screenshot while clearing the text ink.
-  const inkMask = await page.addStyleTag({ content: `${selector} { visibility: hidden !important }` })
-  await expect(navText.first()).toHaveCSS('visibility', 'hidden')
+
+  await expectHeaderTextContrast(page, '.nav-rail :is(.nav-num, .nav-label), .locale-switcher-desktop a, .theme-orbit .orbit-label')
+}
+
+async function expectHeaderTextContrast(page: Page, selector: string) {
+  const headerText = page.locator('.site-nav').locator(selector)
+  await expect(headerText.first()).toBeVisible()
+  const clip = await headerText.evaluateAll((elements) => ({
+    x: 0, y: 0, width: window.innerWidth,
+    height: Math.ceil(Math.max(...elements.map(element => element.getBoundingClientRect().bottom)))
+  }))
+  // Keep both the glass and the current language's background in the screenshot.
+  const inkMask = await page.addStyleTag({ content: `${selector} { -webkit-text-fill-color: transparent !important }` })
+  await expect(headerText.first()).toHaveCSS('-webkit-text-fill-color', 'rgba(0, 0, 0, 0)')
   await page.evaluate(() => new Promise<void>((resolve) => {
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-  }))
-  const clip = await header.evaluate((element) => ({
-    x: 0, y: 0, width: window.innerWidth, height: Math.ceil(element.getBoundingClientRect().bottom)
   }))
   const background = await page.screenshot({ clip, scale: 'css' }).finally(() => inkMask.evaluate((style) => {
     style.parentNode?.removeChild(style)
   }))
 
-  const readings = await navText.evaluateAll(async (elements, encoded) => {
+  const readings = await headerText.evaluateAll(async (elements, encoded) => {
     const bytes = Uint8Array.from(atob(encoded), (character) => character.charCodeAt(0))
     const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }))
     const canvas = document.createElement('canvas')
@@ -138,8 +142,12 @@ async function expectFloatingNavContrast(page: Page) {
     }
 
     return elements.map((element) => {
-      const link = element.closest('a')!
-      const bounds = element.getBoundingClientRect()
+      const link = element.closest('a')
+      const text = document.createRange()
+      text.selectNodeContents(element)
+      const bounds = element.matches('.locale-switcher a')
+        ? text.getBoundingClientRect()
+        : element.getBoundingClientRect()
       const x = Math.floor(bounds.left)
       const y = Math.floor(bounds.top)
       const backdrop = pixels.getImageData(x, y, Math.ceil(bounds.right) - x, Math.ceil(bounds.bottom) - y).data
@@ -165,7 +173,7 @@ async function expectFloatingNavContrast(page: Page) {
         ratio = contrast
         worstBackground = background
       }
-      return { text: element.textContent, href: link.getAttribute('href'), color: style.color, opacity, ratio, worstBackground }
+      return { text: element.textContent, href: link?.getAttribute('href') ?? 'theme toggle', color: style.color, opacity, ratio, worstBackground }
     })
   }, background.toString('base64'))
 
@@ -220,6 +228,54 @@ test.describe('floating desktop navigation contrast', () => {
   }
 })
 
+test.describe('mobile language popup contrast', () => {
+  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true })
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`keeps all languages readable over page content in ${theme} theme`, async ({ page }) => {
+      await page.addInitScript(selectedTheme => localStorage.setItem('yance-theme', selectedTheme), theme)
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.goto('/en/research/')
+      await waitForReady(page)
+      await scrollHeader(page, 260)
+      await expect(page.locator('.site-nav')).toHaveAttribute('data-header-state', 'floating')
+      const locale = page.locator('.locale-switcher-mobile')
+      await locale.locator('summary').tap()
+      await expect(locale.locator('nav')).toBeVisible()
+      await expectHeaderTextContrast(page, '.locale-switcher-mobile nav a')
+    })
+  }
+})
+
+for (const hasTouch of [false, true]) {
+  test.describe(`desktop capsules on a ${hasTouch ? 'touch' : 'mouse'} viewport`, () => {
+    test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, isMobile: false, hasTouch })
+
+    test('match heights and vertical centers in both header states', async ({ page }) => {
+      await page.goto('/en/research/')
+      await waitForReady(page)
+      const header = page.locator('.site-nav')
+      const offsets = () => header.evaluate(element => {
+        const locale = element.querySelector('.locale-switcher-desktop')!.getBoundingClientRect()
+        const theme = element.querySelector('.theme-orbit')!.getBoundingClientRect()
+        return [
+          Math.abs(locale.height - theme.height),
+          Math.abs(locale.top + locale.height / 2 - theme.top - theme.height / 2)
+        ]
+      })
+
+      for (const state of ['resting', 'floating']) {
+        if (state === 'floating') await scrollHeader(page, 260)
+        await expect(header).toHaveAttribute('data-header-state', state)
+        await expect.poll(async () => Math.max(...await offsets())).toBeLessThanOrEqual(1)
+        if (hasTouch) {
+          for (const link of await header.locator('.locale-switcher-desktop a').all()) await expectTouchTarget(link)
+        }
+      }
+    })
+  })
+}
+
 test('floating header uses translucent glass, compact geometry, and stable brand spacing', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/en/research/')
@@ -251,6 +307,7 @@ test('floating header uses translucent glass, compact geometry, and stable brand
 
     if (!wordmark || !brandMark || !navLink) throw new Error('floating header metrics are incomplete')
     return {
+      surfaceTop: surface.top,
       background: style.backgroundColor,
       backgroundToken: style.getPropertyValue('--nav-floating-bg').trim(),
       alpha: parseAlpha(style.backgroundColor),
@@ -270,6 +327,7 @@ test('floating header uses translucent glass, compact geometry, and stable brand
   })
 
   const light = await readSurfaceMetrics()
+  await expect.poll(async () => (await readSurfaceMetrics()).surfaceTop).toBeCloseTo(16, 0)
   expect(light.backgroundToken).toMatch(/(?:250|#fafbf9)/i)
   expect(light.alpha).toBeCloseTo(.72, 2)
   expect(light.backdropFilter).toContain('blur(20px)')
@@ -745,7 +803,10 @@ test.describe('notched touch viewports', () => {
       for (const target of targets) await expectInSafeArea(target, insets)
       await scrollHeader(page, 260)
       await expect(header).toHaveAttribute('data-header-state', 'floating')
-      await expectInSafeArea(header.locator('.site-nav-surface'), insets)
+      const surface = header.locator('.site-nav-surface')
+      await expectInSafeArea(surface, insets)
+      await expect.poll(() => surface.evaluate((element, safeTop) => element.getBoundingClientRect().top - safeTop, insets.top))
+        .toBeCloseTo(14, 0)
       for (const target of targets) {
         await expectInSafeArea(target, insets)
         await expectTouchTarget(target)
