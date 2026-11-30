@@ -107,7 +107,8 @@ function scheduleMotion() {
 
 function advance(time: number) {
   frame = undefined
-  if (!readyToMove() || pointer || motionPreference?.matches) {
+  if (motionPreference && reduced.value !== motionPreference.matches) syncReducedMotion()
+  if (!readyToMove() || pointer) {
     lastFrame = undefined
     return
   }

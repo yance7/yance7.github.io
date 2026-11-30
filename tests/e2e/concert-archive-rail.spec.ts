@@ -389,6 +389,16 @@ test('drift stops offscreen without waiting for an observer callback @concert-li
 test('automatic drift stops when hidden and respects a live reduced-motion change @concert-lifecycle', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.addInitScript(() => {
+    const nativeMatchMedia = window.matchMedia.bind(window)
+    window.matchMedia = query => {
+      const list = nativeMatchMedia(query)
+      if (query !== '(prefers-reduced-motion: reduce)') return list
+      const add = list.addEventListener.bind(list)
+      list.addEventListener = (type: string, listener: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) => {
+        if (type !== 'change' && listener) add(type, listener, options)
+      }
+      return list
+    }
     let forcedHidden = false
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => forcedHidden })
     document.addEventListener('test-hide-archive', () => { forcedHidden = true })
@@ -409,6 +419,7 @@ test('automatic drift stops when hidden and respects a live reduced-motion chang
   await setVisibility(true)
   await expect.poll(() => slotPosition(rail.stage)).toBeLessThan(hiddenPosition - 2)
   await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(() => page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true)
   await expect(rail.playback).toBeDisabled()
   await nextPaints(page, 2)
   const stopped = await slotPosition(rail.stage)
