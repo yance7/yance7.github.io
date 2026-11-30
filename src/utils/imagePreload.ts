@@ -10,16 +10,6 @@ export interface PreloadImage {
   removeAttribute?: (name: string) => void
 }
 
-export interface ImagePreloader {
-  createImage: () => PreloadImage
-}
-
-export interface ImagePreloadController {
-  preload: (src: string) => boolean
-  isLoaded: (src: string) => boolean
-  isPending: (src: string) => boolean
-}
-
 export interface ImageLoadOptions {
   src: string
   srcset?: string
@@ -29,11 +19,6 @@ export interface ImageLoadOptions {
   timeoutMs?: number
   image?: PreloadImage
   signal?: AbortSignal
-  onSettled?: (loaded: boolean) => void
-}
-
-export interface ImagePreloaderOptions {
-  timeoutMs?: number
 }
 
 const defaultTimeoutMs = 10000
@@ -75,11 +60,7 @@ export function loadImage(
         image.sizes = ''
         image.src = ''
       }
-      try {
-        options.onSettled?.(loaded)
-      } finally {
-        resolve(loaded)
-      }
+      resolve(loaded)
     }
 
     function onAbort() {
@@ -130,47 +111,3 @@ export function loadImage(
     image.src = src
   })
 }
-
-export function createImagePreloader(
-  preloader: ImagePreloader = { createImage: () => new Image() },
-  options: ImagePreloaderOptions = {}
-): ImagePreloadController {
-  const loaded = new Set<string>()
-  const pending = new Set<string>()
-
-  return {
-    preload(src) {
-      return preloadImageOnce(src, loaded, pending, preloader, options)
-    },
-    isLoaded(src) {
-      return loaded.has(src)
-    },
-    isPending(src) {
-      return pending.has(src)
-    }
-  }
-}
-
-export function preloadImageOnce(
-  src: string,
-  preloaded: Set<string>,
-  pending: Set<string>,
-  preloader: ImagePreloader = { createImage: () => new Image() },
-  options: ImagePreloaderOptions = {}
-) {
-  if (preloaded.has(src) || pending.has(src)) return false
-  pending.add(src)
-  const image = preloader.createImage()
-  void loadImage({
-    src,
-    image,
-    timeoutMs: options.timeoutMs,
-    onSettled: (loaded) => {
-      pending.delete(src)
-      if (loaded) preloaded.add(src)
-    }
-  })
-  return true
-}
-
-export const sharedImagePreloader = createImagePreloader()

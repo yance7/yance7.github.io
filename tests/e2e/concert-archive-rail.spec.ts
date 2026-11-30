@@ -334,8 +334,19 @@ test('automatic drift stops on focus and explicit pause, then resumes on request
   await expect.poll(() => slotPosition(rail.stage)).toBeLessThan(paused - 2)
 })
 
-test('drift stops offscreen and starts from the same point on return @concert-lifecycle', async ({ page }) => {
+test('drift stops offscreen without waiting for an observer callback @concert-lifecycle', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.addInitScript(() => {
+    const NativeObserver = window.IntersectionObserver
+    window.IntersectionObserver = class extends NativeObserver {
+      constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+        super((entries, observer) => {
+          const delivered = entries.filter(entry => entry.isIntersecting || !entry.target.matches('.concert-archive-rail'))
+          if (delivered.length) callback(delivered, observer)
+        }, options)
+      }
+    }
+  })
   const rail = await gotoConcerts(page, '/en/concerts/')
   await rail.stage.scrollIntoViewIfNeeded()
   const initial = await slotPosition(rail.stage)
@@ -346,7 +357,8 @@ test('drift stops offscreen and starts from the same point on return @concert-li
     document.body.append(tail)
     window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' })
   })
-  await nextPaints(page, 4)
+  await expect.poll(() => rail.stage.evaluate(stage => stage.getBoundingClientRect().bottom <= 0)).toBe(true)
+  await nextPaints(page, 1)
   const offscreen = await slotPosition(rail.stage)
   await nextPaints(page)
   expect(await slotPosition(rail.stage)).toBe(offscreen)

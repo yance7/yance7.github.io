@@ -750,18 +750,19 @@ test('interactive button feedback stays inside the 160–220ms budget', async ({
   }
 })
 
-test('disabled rail buttons keep their passive appearance on hover', async ({ page }) => {
+test('the disabled concert playback button keeps its passive appearance on hover', async ({ page }) => {
   test.skip(!(await page.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches)), 'fine pointer only')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/concerts/')
-  const previous = page.locator('[data-rail-direction="previous"]')
-  await expect(previous).toBeDisabled()
-  await previous.hover()
-  const feedback = await previous.evaluate(element => {
+  const playback = page.locator('[data-rail-playback]')
+  await expect(playback).toBeDisabled()
+  const appearance = () => playback.locator('span').evaluate(element => {
     const style = getComputedStyle(element)
-    return { animations: element.getAnimations().length, transform: style.transform }
+    return [style.transform, style.color, style.backgroundColor, style.borderColor]
   })
-  expect(feedback.animations).toBe(0)
-  expect(feedback.transform).toBe('none')
+  const before = await appearance()
+  await playback.hover()
+  expect(await appearance()).toEqual(before)
 })
 
 test('mobile menu close control uses a bounded hover transition', async ({ page }) => {

@@ -58,6 +58,8 @@ let inertia = 0
 let pageActive = true
 let focusHeld = false
 let lastHashId: string | undefined
+let measuredScrollY = Number.NaN
+let measuredViewportHeight = 0
 
 function statusFor(item: Concert) {
   return isConcertUpcoming(item, props.now) ? 'upcoming' : 'attended'
@@ -103,6 +105,14 @@ function advance(time: number) {
   if (!readyToMove() || pointer || motionPreference?.matches) {
     lastFrame = undefined
     return
+  }
+  // A compositor scroll can leave the stage before IntersectionObserver delivers the change.
+  if (window.scrollY !== measuredScrollY || window.innerHeight !== measuredViewportHeight) {
+    measureViewport()
+    if (!inView.value) {
+      settleForPause()
+      return
+    }
   }
   const elapsed = lastFrame === undefined ? 0 : Math.min(.05, (time - lastFrame) / 1000)
   lastFrame = time
@@ -256,9 +266,15 @@ function onWheel(event: WheelEvent) {
   scheduleMotion()
 }
 
-function checkViewport() {
+function measureViewport() {
+  measuredScrollY = window.scrollY
+  measuredViewportHeight = window.innerHeight
   const rect = stage.value?.getBoundingClientRect()
-  inView.value = !!rect && rect.bottom > 0 && rect.top < innerHeight && rect.width > 0
+  inView.value = !!rect && rect.bottom > 0 && rect.top < measuredViewportHeight && rect.width > 0
+}
+
+function checkViewport() {
+  measureViewport()
   if (inView.value) scheduleMotion()
   else settleForPause()
 }
@@ -267,6 +283,7 @@ function measure() {
   const measured = stage.value?.clientWidth ?? 0
   if (measured !== trackWidth.value) {
     trackWidth.value = measured
+    measuredScrollY = Number.NaN
     finishPointer()
   }
   if (!intersection) checkViewport()
